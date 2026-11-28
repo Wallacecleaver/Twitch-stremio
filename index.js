@@ -289,7 +289,7 @@ async function relayReport(login) {
 }
 // Aucun relais ne répond : si le flux officiel contient des pubs, on redemande la chaîne à Twitch comme un autre lecteur (intégré, popout, autoplay), qui n'en a souvent pas.
 // Méthode inspirée du script Twitch HLS Proxy / TwitchAdSolutions. BACKUP_ADFREE=0 pour désactiver. Résultat de même forme qu'un relais : { name, url, text, ms }.
-const AD_RE = /stitched-ad|twitch-stitched|X-TV-TWITCH-AD|#EXTINF:[\d.]+,\s*Amazon|#EXT-X-SCTE35|CUE-OUT|^https?:\/\/\S*(?:\/adsquared\/|\/_404\/)/im; // marqueurs du script Twitch HLS Proxy 1.12.7 (pas twitch-maf-ad : pub latérale, sans effet sur la vidéo)
+const AD_RE = /stitched-ad|twitch-stitched|X-TV-TWITCH-AD|#EXTINF:[\d.]+,\s*(?:Amazon|Adform|DCM)\b|#EXT-X-SCTE35|CUE-OUT|^https?:\/\/\S*(?:\/adsquared\/|\/_404\/|\/processing)/im; // marqueurs du script Twitch Guard 1.15.1 (pas twitch-maf-ad : pub latérale, sans effet sur la vidéo)
 async function masterHasAds(r) { // une qualité de la liste principale : sa liste de segments contient-elle une pub ?
   const v = variantsOf(absolutize(r.text, r.url)).filter(x => !x.audio).pop();
   if (!v) return false;
@@ -304,11 +304,11 @@ async function backupSource(login) {
     const off = await liveOnce(login, 'site', null);
     if (off.offline || !(await masterHasAds(off))) return null; // pas de pub sur le flux officiel : on le garde
   } catch { return null; }
-  const g0 = backupGood.get(login), good = g0 && g0.exp > Date.now() ? g0.type : null, types = ['autoplay', 'embed', 'popout'].sort((a, b) => (b === good) - (a === good)); // le dernier type sans pub pour cette chaîne d'abord
+  const g0 = backupGood.get(login), good = g0 && g0.exp > Date.now() ? g0.type : null, types = ['autoplay', 'embed', 'popout', 'frontpage', 'thunderdome', 'picture-by-picture'].sort((a, b) => (b === good) - (a === good)); // le dernier type sans pub pour cette chaîne d'abord
   for (const type of types) {
     try {
-      const tk = await accessToken(login, type, GQL_CLIENT_ID, type === 'autoplay' ? { persisted: true, platform: 'android' } : {});
-      const r = await liveOnce(login, type, null, tk);
+      const tk = await accessToken(login, type, GQL_CLIENT_ID, type === 'autoplay' ? { persisted: true, platform: 'android' } : ['frontpage', 'thunderdome', 'picture-by-picture'].includes(type) ? { persisted: true, platform: 'web' } : {}); // frontpage / thunderdome / picture-by-picture : types de l'ombre « Swap+ » de Twitch Guard
+      const r = await liveOnce(login, type, { player_type: type }, tk);
       if (r.offline || !isMaster(r.text) || await masterHasAds(r)) continue;
       store.incr('backup|' + type);
       backupGood.set(login, { type, exp: Date.now() + 30 * 60000 }); if (backupGood.size > 200) backupGood.clear();
