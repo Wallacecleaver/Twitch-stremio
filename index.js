@@ -184,8 +184,14 @@ function variantsOf(txt) {
 }
 // Retourne { url, qualities } si la chaîne est en direct, sinon { offline: true }
 const hevcCache = new Map();
+// Flux officiel : jeton « embed » d'abord (Twitch y met moins de pubs), repli sur « site » si Twitch refuse (403, jeton refusé) ou ne donne aucune qualité (Twitch Guard 1.15). EMBED_FIRST=0 pour couper.
+async function liveOfficial(login) {
+  if (process.env.EMBED_FIRST === '0') return liveOnce(login, 'site', null);
+  try { const r = await liveOnce(login, 'embed', null); if (r.offline || (r.variants && r.variants.length)) return r; } catch { /* repli sur « site » */ }
+  return liveOnce(login, 'site', null);
+}
 async function liveStream(login, hevc, oauth) {
-  if (!hevc && !oauth) return liveOnce(login, 'site', null);
+  if (!hevc && !oauth) return liveOfficial(login);
   const ck = login + '|' + (oauth ? crypto.createHash('sha1').update(oauth).digest('hex').slice(0, 8) : ''), c = hevcCache.get(ck);
   if (c && c.exp > Date.now()) return c.v;
   const dcm = /^(ac|tv):(.+)$/.exec(oauth || ''), raw = dcm ? dcm[2] : oauth; // connexion par code : le jeton n'est valable qu'avec l'identifiant de l'application qui l'a créé
@@ -290,6 +296,7 @@ async function relayReport(login) {
 // Aucun relais ne répond : si le flux officiel contient des pubs, on redemande la chaîne à Twitch comme un autre lecteur (intégré, popout, autoplay), qui n'en a souvent pas.
 // Méthode inspirée du script Twitch HLS Proxy / TwitchAdSolutions. BACKUP_ADFREE=0 pour désactiver. Résultat de même forme qu'un relais : { name, url, text, ms }.
 const AD_RE = /stitched-ad|twitch-stitched|X-TV-TWITCH-AD|#EXTINF:[\d.]+,\s*(?:Amazon|Adform|DCM)\b|#EXT-X-SCTE35|CUE-OUT|^https?:\/\/\S*(?:\/adsquared\/|\/_404\/|\/processing)/im; // marqueurs du script Twitch Guard 1.15.1 (pas twitch-maf-ad : pub latérale, sans effet sur la vidéo)
+const AD_SEG_RE = /#EXTINF:[\d.]+,\s*(?:Amazon|Adform|DCM)\b|^https?:\/\/\S*(?:\/adsquared\/|\/_404\/|\/processing)/im; // morceaux de pub présents dans la liste (≠ simple annonce : balise DATERANGE posée ~2 s avant)
 async function masterHasAds(r) { // une qualité de la liste principale : sa liste de segments contient-elle une pub ?
   const v = variantsOf(absolutize(r.text, r.url)).filter(x => !x.audio).pop();
   if (!v) return false;
@@ -1084,10 +1091,97 @@ async function vodDirect(id) {
   return { url: have[0].u, text, direct: true };
 }
 
+// ---- Sons coupés (DMCA) des rediffs : Twitch remplace des morceaux « N.ts » par « N-muted.ts » ; l'original reste souvent en ligne sous « N-unmuted.ts » (ou « N.ts »).
+// Méthode de Twitch Guard 1.15 : 3 repères par plage muette, vote à la majorité (≥ 2 sur 3), sinon la plage reste muette. VOD_AUDIO=0 pour couper.
+const mutedCache = new Map(); // 1er morceau de la plage → { mode, exp }
+async function segOk(u) {
+  try {
+    const r = await fetch(u, { headers: { 'User-Agent': UA, Range: 'bytes=0-1023' }, signal: AbortSignal.timeout(4000) });
+    if (r.body) r.body.cancel().catch(() => {});
+    if (r.status !== 200 && r.status !== 206) return false;
+    const cr = /\/(\d+)$/.exec(r.headers.get('content-range') || ''), len = cr ? Number(cr[1]) : Number(r.headers.get('content-length') || 0);
+    return !len || len > 512;
+  } catch { return false; }
+}
+async function recoverMuted(text) {
+  if (process.env.VOD_AUDIO === '0') return text;
+  const L = text.split(/\r?\n/), re = /^(https?:\/\/.*?\/)(\d+)-muted\.([a-z0-9]+)((?:\?.*)?)$/i, segs = [];
+  let total = 0;
+  L.forEach((l, i) => { if (l && !l.startsWith('#')) { total++; const m = re.exec(l); if (m) segs.push({ i, m, n: Number(m[2]) }); } });
+  if (!segs.length || segs.length > total * 0.5) return text; // liste presque entièrement muette (rediff réservée aux abonnés) : on n'y touche pas
+  const ranges = [];
+  for (const g of segs) { const last = ranges[ranges.length - 1]; if (last && last.at(-1).m[1] === g.m[1] && last.at(-1).n + 1 === g.n) last.push(g); else ranges.push([g]); }
+  const url = (g, mode) => g.m[1] + g.m[2] + (mode === 'unmuted' ? '-unmuted' : '') + '.' + g.m[3] + g.m[4], deadline = Date.now() + 8000;
+  const decide = async rg => {
+    const key = L[rg[0].i], c = mutedCache.get(key);
+    if (c && c.exp > Date.now()) return c.mode;
+    if (Date.now() > deadline) return 'muted';
+    const reps = [...new Set([0, Math.floor((rg.length - 1) / 2), rg.length - 1])].map(k => rg[k]);
+    const modes = await Promise.all(reps.map(async g => (await segOk(url(g, 'unmuted'))) ? 'unmuted' : (await segOk(url(g, 'plain'))) ? 'plain' : 'muted'));
+    const need = Math.floor((modes.length + 1) / 2), un = modes.filter(x => x === 'unmuted').length, pl = modes.filter(x => x === 'plain').length;
+    const mode = un >= need ? 'unmuted' : pl >= need ? 'plain' : un + pl >= need ? (un >= pl ? 'unmuted' : 'plain') : 'muted';
+    if (mutedCache.size > 2000) mutedCache.clear();
+    mutedCache.set(key, { mode, exp: Date.now() + 3600000 });
+    return mode;
+  };
+  const todo = ranges.slice(0, 40), results = new Array(todo.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: 3 }, async () => { while (next < todo.length) { const k = next++; results[k] = await decide(todo[k]); } }));
+  let n = 0;
+  todo.forEach((rg, k) => { if (results[k] === 'muted') return; n++; for (const g of rg) L[g.i] = url(g, results[k]); });
+  if (n) store.incr('vod_audio', n);
+  return L.join('\n');
+}
+
+// ---- Chat des rediffs : « sous-titres » WebVTT faits des commentaires officiels de la rediffusion (même source que Twitch Guard : VideoCommentsByOffsetOrCursor). VOD_CHAT=0 pour couper.
+const COMMENTS_HASH = 'b70a3591ff0f4e0313d126c6a1502d79a1c02baebb288227c582044aa76adf6a';
+const COMMENT_NODE = 'id contentOffsetSeconds commenter { login displayName } message { fragments { text } }';
+async function commentsPage(id, cursor, offset) {
+  const call = body => fetch(GQL, { method: 'POST', headers: { 'Client-ID': GQL_CLIENT_ID, 'Content-Type': 'application/json', 'User-Agent': UA }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) }).then(r => r.json()).catch(() => ({}));
+  const j = await call({ operationName: 'VideoCommentsByOffsetOrCursor', variables: cursor ? { videoID: id, cursor } : { videoID: id, contentOffsetSeconds: offset }, extensions: { persistedQuery: { version: 1, sha256Hash: COMMENTS_HASH } } });
+  let c = j && j.data && j.data.video && j.data.video.comments;
+  if (!c) { // requête enregistrée refusée : même demande en clair (par décalage)
+    const j2 = await call({ query: 'query($id:ID!,$o:Int){video(id:$id){comments(contentOffsetSeconds:$o){edges{cursor node{' + COMMENT_NODE + '}}pageInfo{hasNextPage}}}}', variables: { id, o: offset || 0 } });
+    c = j2 && j2.data && j2.data.video && j2.data.video.comments;
+  }
+  return c && Array.isArray(c.edges) ? c : null;
+}
+const chatCache = new Map(); // rediff → { v: texte WebVTT, exp }
+const vttTime = x => { x = Math.max(0, x); return String(Math.floor(x / 3600)).padStart(2, '0') + ':' + String(Math.floor(x % 3600 / 60)).padStart(2, '0') + ':' + (x % 60).toFixed(3).padStart(6, '0'); };
+async function vodChat(id) {
+  const c = chatCache.get(id);
+  if (c && c.exp > Date.now()) return c.v;
+  const d = await gqlRaw('query { video(id: "' + id + '") { lengthSeconds } }'), len = Math.max(60, Number(d.video && d.video.lengthSeconds) || 3600);
+  const parts = Math.min(10, Math.max(1, Math.ceil(len / 1800))), step = len / parts, deadline = Date.now() + 20000, seen = new Map();
+  await Promise.all(Array.from({ length: parts }, async (_, k) => { // la rediff est découpée en tranches lues en parallèle (chacune suit les pages de commentaires jusqu'à la tranche suivante)
+    const from = Math.floor(k * step), to = k === parts - 1 ? Infinity : Math.floor((k + 1) * step);
+    let cursor = null;
+    for (let n = 0; n < 60 && Date.now() < deadline && seen.size < 30000; n++) {
+      const pg = await commentsPage(id, cursor, from);
+      if (!pg || !pg.edges.length) break;
+      let stop = false;
+      for (const e of pg.edges) { const nd = e && e.node; if (!nd) continue; if (nd.contentOffsetSeconds >= to) { stop = true; break; } seen.set(nd.id, nd); }
+      const nx = pg.pageInfo && pg.pageInfo.hasNextPage ? pg.edges[pg.edges.length - 1].cursor : null;
+      if (stop || !nx) break;
+      cursor = nx;
+    }
+  }));
+  const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/-->/g, '–>');
+  const cues = [...seen.values()].sort((a, b) => a.contentOffsetSeconds - b.contentOffsetSeconds).map(nd => {
+    const who = nd.commenter ? nd.commenter.displayName || nd.commenter.login : '?', txt = ((nd.message && nd.message.fragments) || []).map(f => f.text).join('').replace(/\s+/g, ' ').trim();
+    return txt ? vttTime(nd.contentOffsetSeconds) + ' --> ' + vttTime(nd.contentOffsetSeconds + 8) + '\n' + esc(who + ' : ' + clip(txt, 140)) : '';
+  }).filter(Boolean);
+  const v = 'WEBVTT\n\n' + cues.join('\n\n') + '\n';
+  if (chatCache.size > 30) chatCache.clear();
+  chatCache.set(id, { v, exp: Date.now() + (cues.length ? 1800000 : 120000) });
+  store.incr('vod_chat');
+  return v;
+}
+
 /* ------------------------------------------------------------------ addon */
 const MANIFEST = {
   id: 'community.twitch.lives', version: require('./package.json').version, name: 'TwitchIO', description: 'Lives Twitch dans Stremio',
-  resources: ['catalog', 'meta', 'stream'], types: ['tv', 'series'], idPrefixes: ['twitch:', 'twitchvod:'],
+  resources: ['catalog', 'meta', 'stream', 'subtitles'], types: ['tv', 'series'], idPrefixes: ['twitch:', 'twitchvod:'],
   behaviorHints: { configurable: true, configurationRequired: false },
   catalogs: [{ type: 'tv', id: 'twitch-top', name: 'TwitchIO · Lives par jeu', extra: [{ name: 'genre', isRequired: false, options: GAMES }] }, { type: 'tv', id: 'twitch-fr', name: 'TwitchIO · Lives en français', extra: [{ name: 'genre', isRequired: false, options: GAMES }] }, { type: 'tv', id: 'twitch-find', name: 'TwitchIO · Lives', extra: [{ name: 'search', isRequired: true }] }],
 };
@@ -1853,13 +1947,18 @@ async function handler(req, res) {
       const r = await fetchPlaylist(u), t = r.text;
       if (!r.ok || !t.startsWith('#EXTM3U')) return send(res, r.ok ? 502 : r.status, 'text/plain; charset=utf-8', 'Flux indisponible');
       let src = r, adSwap = false;
-      if (live && process.env.MIDAD !== '0' && FEAT.relays !== false && AD_RE.test(t)) { // une pub est dans cette liste : on prend la même qualité sans pub (si on en trouve une)
-        try { const f = await adFreeMedia(live); src = f.r; adSwap = true; store.incr('midad'); } catch { store.incr('midad_echec'); }
+      if (live && process.env.MIDAD !== '0' && FEAT.relays !== false && AD_RE.test(t)) {
+        const annonce = !AD_SEG_RE.test(t) && process.env.MIDAD_PRE !== '0'; // pub annoncée mais pas encore là : on prépare déjà la version sans pub (Twitch Guard : préchauffage dès l'annonce), la swap se fera sans attente
+        if (annonce) { adFreeMedia(live).catch(() => {}); store.incr('midad_pre'); }
+        else { // une pub est dans cette liste : on prend la même qualité sans pub (si on en trouve une)
+          try { const f = await adFreeMedia(live); src = f.r; adSwap = true; store.incr('midad'); } catch { store.incr('midad_echec'); }
+        }
       }
       let body = cleanMedia(absolutize(src.text, src.url));
       if (adSwap) res._dbg = 'sans-pub';
       if (vodLive) body = vodLiveWindow(body);
       if (/cloudfront/.test(u)) body = body.replace(/-unmuted/g, '-muted'); // rediffs réservées aux abonnés : seuls les segments « muted » sont ouverts
+      if (!vodLive && !live && /-muted\./.test(body)) body = await recoverMuted(body).catch(() => body); // sons coupés (DMCA) : on essaie de retrouver l'original
       const sm = segMode(req, cfg); res._dbg = 'seg=' + sm;
       if (sm !== 'direct') body = viaAddonSegments(body, originOf(req), base, sm);
       return send(res, 200, 'application/vnd.apple.mpegurl', body, { 'Cache-Control': 'no-store' });
@@ -1925,6 +2024,11 @@ async function handler(req, res) {
           store.log({ k: 'catalog', u: pseudo || undefined, n: vs.length, rediffs: true, dev });
           return json(res, { metas: vs.map(v => vodMeta(v)) }, { 'Cache-Control': 'public, s-maxage=60' });
         }
+        if (seg[0] === 'subtitles') { // chat de la rediffusion proposé comme sous-titres
+          const sm = /^twitchvod:[^:]+:(\d+)$/.exec(strip(seg[2]));
+          if (!sm || process.env.VOD_CHAT === '0') return json(res, { subtitles: [] });
+          return json(res, { subtitles: [{ id: 'twitchio-chat-' + sm[1], url: originOf(req) + base + '/chat/' + sm[1] + '.vtt', lang: 'Chat Twitch' }] }, { 'Cache-Control': 'public, s-maxage=300' });
+        }
         if (seg[0] === 'meta') {
           const login = strip(seg[2]).replace(/^twitchvod:/, '').toLowerCase();
           if (!LOGIN_RE.test(login)) return json(res, { meta: null });
@@ -1949,6 +2053,12 @@ async function handler(req, res) {
         const vm = seg[0] === 'stream' && /^twitchvod:[^:]+:(\d+)$/.exec(strip(seg[2])); // rediff illisible (souvent réservée aux abonnés) : lien vers Twitch
         if (vm) return json(res, { streams: [{ name: BR + '\n🔒 Abonnés', title: '🔒 Rediff réservée\naux abonnés ou\nindisponible\n↗ Ouvrir sur Twitch', externalUrl: 'https://www.twitch.tv/videos/' + vm[1] }] });
         return json(res, seg[0] === 'catalog' ? { metas: [] } : seg[0] === 'meta' ? { meta: null } : { streams: [] }); }
+    }
+    if (seg[0] === 'chat' && seg[1] && F.vods && process.env.VOD_CHAT !== '0') { // chat d'une rediffusion en WebVTT
+      const id = strip(seg[1]).replace(/\.vtt$/, '');
+      if (!/^\d+$/.test(id)) return send(res, 400, 'text/plain; charset=utf-8', 'Rediffusion invalide');
+      try { return send(res, 200, 'text/vtt; charset=utf-8', await vodChat(id), { 'Cache-Control': 'public, max-age=600' }); }
+      catch (e) { store.incr('err'); store.log({ k: 'erreur', u: pseudo || undefined, ou: 'chat rediff', msg: e.message }); return send(res, 502, 'text/plain; charset=utf-8', 'Chat indisponible'); }
     }
     if (seg[0] === 'v' && seg[1] && F.vods) { // liste de lecture d'une rediffusion avec le plafond de qualité du profil
       const id = strip(seg[1]).replace(/\.m3u8$/, '');
