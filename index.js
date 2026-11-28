@@ -2171,6 +2171,14 @@ async function handler(req, res) {
       meta.links = [{ name: 'Ouvrir sur Twitch', category: 'Twitch', url: 'https://www.twitch.tv/' + login }];
       if (game && !alertCatalog) meta.links.push({ name: game, category: 'Jeu en cours', url: 'stremio:///discover/' + encodeURIComponent(originOf(req) + base + '/manifest.json') + '/tv/twitch-top?genre=' + encodeURIComponent(game) });
       if (S.dcOn && siteLib.DISCORD_RE.test(S.dcUrl)) meta.links.push({ name: 'Rejoins ' + S.name + ' sur Discord', category: 'Discord', url: S.dcUrl });
+      if (info && info.live && game && F.catalog && !alertCatalog && process.env.SIMILAR !== '0') { // chaînes similaires : lives français du même jeu, les plus proches en nombre de spectateurs (SIMILAR=0 pour couper)
+        try {
+          const all = ((await withTimeout(frenchStreams(game).catch(() => null), 2000, null)) || []).filter(x => x.login !== login), me = info.viewers || 0;
+          const near = all.sort((a, b) => Math.abs(a.info.viewers - me) - Math.abs(b.info.viewers - me)).slice(0, 6).sort(byViewers);
+          for (const x of near) meta.links.push({ name: x.info.name, category: 'Similaires', url: 'stremio:///detail/tv/twitch:' + x.login });
+          if (near.length) store.incr('similar');
+        } catch { /* sans liste : la fiche reste comme avant */ }
+      }
       return json(res, { meta });
     }
     if (seg[0] === 'stream' && seg[1] === 'tv') {
