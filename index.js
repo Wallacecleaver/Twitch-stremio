@@ -57,6 +57,7 @@ const store = require('./lib/store');
 const conf = require('./lib/conf');
 conf.init(); // réglages saisis dans le dashboard (Paramètres → Configuration) : appliqués avant tout le reste, ils remplacent les variables du .env
 const makeAdmin = require('./lib/admin');
+const makeKick = require('./lib/kick');
 const createAdwatch = require('./lib/adwatch');
 const cfgLib = require('./lib/settings');
 const fmtLib = require('./lib/format');
@@ -1505,6 +1506,7 @@ async function segmentsInfo() { // onglet « Vidéo » du dashboard : le Worker 
 }
 // veille des pubs (onglet Pub du dashboard) : suit quelques chaînes comme un lecteur et alerte si le flux servi contient une pub
 const adwatch = createAdwatch({ pick: login => bestProxy(login, false), official: login => liveOnce(login, 'site', null), variantsOf, absolutize, UA });
+const kickRoute = makeKick({ send, json });
 const adminRoute = makeAdmin({ adwatch, pwHash: pw => pwHash(pw), send, json, relayReport, probe, segments: segmentsInfo, akeys, check: async (login, c, u) => { const n = cfgLib.normalize(c || {}); return checkStream(login, n, u || 'admin', 'admin', n.hevc ? await ownerToken() : null); }, account, alerts, config: () => ({
   relais: allProxies(),
   rows: [
@@ -1731,6 +1733,7 @@ async function handler(req, res) {
     if (seg[0] !== 'api' && seg[0] !== 'admin') res.setHeader('Access-Control-Allow-Origin', '*');
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     if (await adminRoute(req, res, seg)) return;
+    if (await kickRoute(req, res, seg)) return; // /kicktest : page de test Kick (mot de passe du dashboard)
     const SS = await siteLib.load(), F = FEAT = SS.feat, BR = SS.name.slice(0, 14); store.setLog(F.logs);
     cfg = { ...cfg, relay: cfg.relay && F.relays, pc: cfg.pc && F.pc, hevc: cfg.hevc && F.hevc, audio: cfg.audio && F.audio, cap: F.capMax && (!cfg.cap || cfg.cap > F.capMax) ? F.capMax : cfg.cap };
     if (!cfg.hevc) auth = null;

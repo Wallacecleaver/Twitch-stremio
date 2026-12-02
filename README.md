@@ -234,6 +234,7 @@ Limites du serveur : 200 navigateurs, 12 chaînes par navigateur, 150 chaînes s
 | `/u/<id>` | profil enregistré (réglages protégés par mot de passe) |
 | `/test/<streamer>` | ce serveur obtient-il bien le flux d'un live ? |
 | `/relais/<streamer>` | quels relais répondent ? |
+| `/kicktest` | test Kick (expérimental, mot de passe du dashboard) : chaîne, liste HLS, qualités, segments, et lecteur de test |
 
 ## 🔒 Sécurité
 
