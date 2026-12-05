@@ -296,7 +296,7 @@ async function relayReport(login) {
 }
 // Aucun relais ne répond : si le flux officiel contient des pubs, on redemande la chaîne à Twitch comme un autre lecteur (intégré, popout, autoplay), qui n'en a souvent pas.
 // Méthode inspirée du script Twitch HLS Proxy / TwitchAdSolutions. BACKUP_ADFREE=0 pour désactiver. Résultat de même forme qu'un relais : { name, url, text, ms }.
-const AD_RE = /stitched-ad|twitch-stitched|X-TV-TWITCH-AD|#EXTINF:[\d.]+,\s*(?:Amazon|Adform|DCM)\b|#EXT-X-SCTE35|CUE-OUT|^https?:\/\/\S*(?:\/adsquared\/|\/_404\/|\/processing)/im; // marqueurs du script Twitch Guard 1.15.1 (pas twitch-maf-ad : pub latérale, sans effet sur la vidéo)
+const AD_RE = /stitched-ad|twitch-stitched|X-TV-TWITCH-AD|#EXTINF:[\d.]+,\s*(?:Amazon|Adform|DCM)\b|#EXT-X-SCTE35|CUE-OUT|^https?:\/\/\S*(?:\/adsquared\/|\/_404\/|\/processing)/im; // marqueurs du script Twitch Guard 1.16.2 (pas twitch-maf-ad : pub latérale, sans effet sur la vidéo)
 const AD_SEG_RE = /#EXTINF:[\d.]+,\s*(?:Amazon|Adform|DCM)\b|^https?:\/\/\S*(?:\/adsquared\/|\/_404\/|\/processing)/im; // morceaux de pub présents dans la liste (≠ simple annonce : balise DATERANGE posée ~2 s avant)
 async function masterHasAds(r) { // une qualité de la liste principale : sa liste de segments contient-elle une pub ?
   const v = variantsOf(absolutize(r.text, r.url)).filter(x => !x.audio).pop();
@@ -304,6 +304,13 @@ async function masterHasAds(r) { // une qualité de la liste principale : sa lis
   const t = await fetch(v.url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(3000) }).then(x => x.text());
   return AD_RE.test(t);
 }
+const SHADOW_HD = [ // sources « ombre » 1080p (H.264) de Twitch Guard 1.15.2 : web et Android (identifiant d'application Android, comme XtraPlus)
+  { label: 'frontpage', type: 'frontpage', platform: 'web' },
+  { label: 'popout', type: 'popout', platform: 'web' },
+  { label: 'android/frontpage', type: 'frontpage', platform: 'android', cid: ANDROID_ID, ua: ANDROID_UA },
+  { label: 'android/popout', type: 'popout', platform: 'android', cid: ANDROID_ID, ua: ANDROID_UA },
+  { label: 'embed', type: 'embed', platform: 'web' },
+];
 const backupGood = new Map(); // chaîne → { type, exp } : type de lecteur de secours qui a donné un flux sans pub
 async function backupSource(login) {
   if (process.env.BACKUP_ADFREE === '0') return null;
@@ -312,6 +319,19 @@ async function backupSource(login) {
     const off = await liveOnce(login, 'site', null);
     if (off.offline || !(await masterHasAds(off))) return null; // pas de pub sur le flux officiel : on le garde
   } catch { return null; }
+  // Sources 1080p60 sondées EN PARALLÈLE sur usher v2 (Twitch Guard 1.15.2 / 1.15.3 : ~0,5 s au lieu d'enchaîner les essais) ; la première sans pub gagne.
+  const hdTry = async c => {
+    const tk = await accessToken(login, c.type, c.cid || GQL_CLIENT_ID, { persisted: true, platform: c.platform, ua: c.ua });
+    const r = await liveOnce(login, c.type, { _exact: 1, allow_source: 'true', allow_audio_only: 'true', fast_bread: 'true', include_unavailable: 'true', multigroup_video: 'false', platform: c.platform, playlist_include_framerate: 'true', supported_codecs: 'avc1' }, tk, true);
+    if (r.offline || !isMaster(r.text) || await masterHasAds(r)) throw new Error('pub ou indisponible');
+    return { c, r };
+  };
+  try {
+    const { c, r } = await Promise.any(SHADOW_HD.map(hdTry));
+    store.incr('backup|' + c.label);
+    backupGood.set(login, { type: c.type, exp: Date.now() + 30 * 60000 }); if (backupGood.size > 200) backupGood.clear();
+    return { name: 'Secours ' + c.label, url: r.url, text: r.text, ms: Date.now() - t0 };
+  } catch { /* aucune source HD sans pub : on passe aux types un par un */ }
   const g0 = backupGood.get(login), good = g0 && g0.exp > Date.now() ? g0.type : null, types = ['autoplay', 'embed', 'popout', 'frontpage', 'thunderdome', 'picture-by-picture'].sort((a, b) => (b === good) - (a === good)); // le dernier type sans pub pour cette chaîne d'abord
   for (const type of types) {
     try {
