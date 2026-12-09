@@ -54,6 +54,7 @@ const zlib = require('zlib');
 })();
 
 const store = require('./lib/store');
+const playbackLog = require('./lib/playback-log');
 const conf = require('./lib/conf');
 conf.init(); // réglages saisis dans le dashboard (Paramètres → Configuration) : appliqués avant tout le reste, ils remplacent les variables du .env
 const makeAdmin = require('./lib/admin');
@@ -462,20 +463,20 @@ function segMode(req, cfg) { // 'direct' | 'worker' | 'addon'
 const segExt = u => { const m = /\.(ts|mp4|m4s|aac|m4a|cmfv|cmfa)(?:$|\?)/i.exec(String(u).split('#')[0]); return m ? '.' + m[1].toLowerCase() : ''; };
 const segmentId = u => crypto.createHash('sha256').update(u.split(/[?#]/, 1)[0]).digest('hex');
 // Le chemin d'un segment HLS reste stable quand sa cible chiffrée est renouvelée.
-const segUrl = (origin, base, u, mode) => (mode === 'worker' ? segOrigin() : origin + base) + '/s/' + segmentId(u) + segExt(u) + '?t=' + sealLib.seal(u);
-function viaAddonSegments(text, origin, base, mode) { // morceaux et segment d'initialisation → adresses de l'addon (ou du worker)
+const segUrl = (origin, base, u, mode, trace) => (mode === 'worker' ? segOrigin() : origin + base) + '/s/' + segmentId(u) + segExt(u) + '?t=' + sealLib.seal(playbackLog.tag(u, mode === 'addon' ? trace : null));
+function viaAddonSegments(text, origin, base, mode, trace) { // morceaux et segment d'initialisation → adresses de l'addon (ou du worker)
   return text.split(/\r?\n/).map(l => {
-    if (/^#EXT-X-(MAP|KEY|PART|PRELOAD-HINT):/.test(l)) return l.replace(/URI="(https?:[^"]+)"/g, (_, u) => 'URI="' + segUrl(origin, base, u, mode) + '"');
-    return /^https?:\/\//.test(l) ? segUrl(origin, base, l.trim(), mode) : l;
+    if (/^#EXT-X-(MAP|KEY|PART|PRELOAD-HINT):/.test(l)) return l.replace(/URI="(https?:[^"]+)"/g, (_, u) => 'URI="' + segUrl(origin, base, u, mode, trace) + '"');
+    return /^https?:\/\//.test(l) ? segUrl(origin, base, l.trim(), mode, trace) : l;
   }).join('\n');
 }
 const pcUrl = (origin, base, u, mode) => (mode === 'worker' ? segOrigin() : origin + base) + '/m/' + sealLib.seal(u) + '.m3u8';
-function liveMediaUrl(origin, base, url, login, v, tier) {
+function liveMediaUrl(origin, base, url, login, v, tier, trace) {
   const marker = [login, v.h || 0, v.bw || 0, v.codec || '', tier].join('~');
   // La décision anti-pub est prise par l'addon. Le mode de téléchargement des segments reste celui du profil.
-  return pcUrl(origin, base, url + '#live=' + marker, 'direct');
+  return pcUrl(origin, base, playbackLog.tag(url + '#live=' + marker, trace, v), 'direct');
 }
-function pcMaster(text, origin, base, mode, login, tier) {
+function pcMaster(text, origin, base, mode, login, tier, trace) {
   const L = text.split(/\r?\n/), out = [];
   for (let i = 0; i < L.length; i++) {
     if (L[i].startsWith('#EXT-X-MEDIA')) continue;
@@ -486,7 +487,9 @@ function pcMaster(text, origin, base, mode, login, tier) {
       if (/^https?:/.test(u)) {
         const h = Number(L[i].match(/RESOLUTION=\d+x(\d+)/)?.[1] || 0);
         const bw = Number(L[i].match(/(?:^|[:,])BANDWIDTH=(\d+)/)?.[1] || 0);
-        url = login ? liveMediaUrl(origin, base, u, login, { h, bw, codec: cfgLib.videoCodec(L[i]) }, tier) : pcUrl(origin, base, u, mode);
+        const fps = Math.round(Number(L[i].match(/FRAME-RATE=([\d.]+)/)?.[1] || 0));
+        const variant = { h, bw, fps, codec: cfgLib.videoCodec(L[i]) };
+        url = login ? liveMediaUrl(origin, base, u, login, variant, tier, trace) : pcUrl(origin, base, playbackLog.tag(u, mode === 'worker' ? null : trace, variant), mode);
       }
       out.push(L[i].replace(/,?AUDIO="[^"]*"/, '').replace(/,?VIDEO="[^"]*"/, ''), url); i++;
     } else out.push(L[i]);
@@ -1210,6 +1213,17 @@ async function playbackSource(login, profile, auth) {
   if (replay) return { cfg, replay, primary: null, alternate: null };
   return { cfg, ...await selectLiveSource(login, cfg, auth, checked) };
 }
+function logPlaybackSource(request, req, { cfg, primary, alternate, replay }, variants, transport, status, result) {
+  if (!request) return;
+  const source = replay || alternate || primary;
+  playbackLog.write(request.trace, {
+    stage: request.stage, level: status >= 500 ? 'error' : status >= 400 ? 'warn' : 'info', status, result,
+    ms: Date.now() - request.start, player: playbackLog.player(req), cap: cfg.cap || undefined, mode: cfg.adMode,
+    source: replay ? 'Rediffusion du live' : alternate ? (/^Secours /.test(alternate.name) ? 'Secours Twitch' : 'Proxy') : 'Twitch direct',
+    host: playbackLog.host(source?.url), transport, hevc: cfg.hevc,
+    variants: variants.filter(v => !v.audio).slice(0, 12).map(v => ({ height: v.h, fps: v.fps || undefined, codec: v.codec || undefined, bw: v.bw || undefined })),
+  });
+}
 // Lecture directe sur le CDN de Twitch (méthode « TwitchNoSub ») : les rediffs, même réservées aux abonnés, sont servies par CloudFront à une adresse
 // déduite de l'aperçu de la vidéo (…/<dossier>/storyboards/…). Utilisé quand usher refuse (403).
 const CDN_Q = [['chunked', '1920x1080', 60, 8000000], ['1440p60', '2560x1440', 60, 6000000], ['1080p60', '1920x1080', 60, 5000000], ['720p60', '1280x720', 60, 3400000], ['480p30', '854x480', 30, 1400000], ['360p30', '640x360', 30, 750000], ['160p30', '284x160', 30, 300000]];
@@ -1795,7 +1809,11 @@ const plCache = new Map();
 function fetchPlaylist(u) {
   const c = plCache.get(u);
   if (c && Date.now() - c.t < 700) return c.p;
-  const p = fetch(u, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) }).then(async r => ({ ok: r.ok, status: r.status, url: r.url || u, text: await r.text() }));
+  const started = Date.now();
+  const p = fetch(u, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) }).then(async r => {
+    const text = await r.text();
+    return { ok: r.ok, status: r.status, url: r.url || u, text, ms: Date.now() - started };
+  });
   if (plCache.size >= 100) plCache.delete(plCache.keys().next().value);
   plCache.set(u, { t: Date.now(), p });
   p.catch(() => plCache.delete(u));
@@ -1805,11 +1823,14 @@ function fetchPlaylist(u) {
 // Morceau de vidéo relayé EN FLUX : les octets passent de Twitch au lecteur sans être gardés en mémoire (avant : tout le morceau était chargé en RAM avant l'envoi).
 // Content-Length est repris de Twitch (les lecteurs mpv/ffmpeg en ont besoin, voir send()). Sans Content-Length en amont, repli sur l'ancien mode (tampon complet).
 const segCount = (akId, n) => { store.incr('seg_addon_n'); store.incr('seg_addon_bytes', n); store.incr('akn:' + akId); store.incr('akb:' + akId, n); store.incr('d:' + store.day() + ':seg_addon_bytes', n); };
-async function relaySegment(req, res, u, akId) {
+async function relaySegment(req, res, u, akId, trace) {
+  const started = Date.now(), range = !!req.headers.range;
+  let ttfb;
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
   res.on('close', () => { clearTimeout(timer); ctl.abort(); }); // lecteur parti : on coupe aussi la connexion vers Twitch
   try {
     const up = await fetch(u, { headers: { 'User-Agent': UA, 'Accept-Encoding': 'identity', ...(req.headers.range ? { Range: req.headers.range } : {}) }, signal: ctl.signal });
+    ttfb = Date.now() - started;
     res._dbg = 'amont=' + up.status;
     const hd = { 'Cache-Control': 'no-store' };
     for (const k of ['content-range', 'accept-ranges']) if (up.headers.get(k)) hd[k] = up.headers.get(k);
@@ -1818,14 +1839,20 @@ async function relaySegment(req, res, u, akId) {
       res.writeHead(up.status, { 'Content-Type': type, 'Content-Length': cl, ...hd });
       let n = 0; const src = Readable.fromWeb(up.body);
       src.on('data', c => { n += c.length; });
-      pipeline(src, res, () => { clearTimeout(timer); if (n) segCount(akId, n); });
+      pipeline(src, res, e => {
+        clearTimeout(timer);
+        if (n) segCount(akId, n);
+        if (trace) playbackLog.segment(trace, { status: up.status, bytes: n, ttfb, ms: Date.now() - started, source: u, range, result: e ? 'Transfert interrompu' : undefined });
+      });
       return;
     }
     const buf = Buffer.from(await up.arrayBuffer());
     clearTimeout(timer); segCount(akId, buf.length);
+    if (trace) playbackLog.segment(trace, { status: up.status, bytes: buf.length, ttfb, ms: Date.now() - started, source: u, range });
     return send(res, up.status, type, buf, hd);
   } catch (e) {
     clearTimeout(timer);
+    if (trace) playbackLog.segment(trace, { status: 502, ttfb, ms: Date.now() - started, source: u, range, result: playbackLog.failure(e).result });
     if (!res.headersSent) return send(res, 502, 'text/plain; charset=utf-8', 'Morceau indisponible');
     res.destroy();
   }
@@ -1833,6 +1860,7 @@ async function relaySegment(req, res, u, akId) {
 
 async function handler(req, res) {
   let pseudo = '';
+  let playbackRequest;
   if (process.env.DEBUG_HTTP === '1') { // diagnostic (désactivé par défaut) : une ligne par requête, avec le lecteur, le statut, les octets envoyés et la durée ; « COUPÉ » = le lecteur a abandonné
     const t = Date.now(), p = String(req.url).split('?')[0].replace(/^\/a\/[^/]+/, '/a/…').split('/').map(x => (x.length > 30 ? x.slice(0, 10) + '…' : x)).join('/');
     let n = 0; const w = res.write, e = res.end, add = c => { if (typeof c === 'string' || Buffer.isBuffer(c)) n += Buffer.byteLength(c); };
@@ -2089,6 +2117,10 @@ async function handler(req, res) {
         if (scope !== signedScope) return send(res, 403, 'text/plain; charset=utf-8', 'Lien réservé à ce profil');
         u = url;
       }
+      const tracked = playbackLog.untag(u);
+      u = tracked.url;
+      const trace = F.logs ? tracked.trace : null;
+      if (trace) playbackRequest = { trace, stage: 'media', start: Date.now() };
       let vodLive = false;
       if (u && u.endsWith(VOD_MARK)) { vodLive = true; u = u.slice(0, -VOD_MARK.length); }
       let live = null; // accepte aussi les anciens liens signés sans groupe ou sans codec
@@ -2101,8 +2133,12 @@ async function handler(req, res) {
       }
       if (!u || !/^https:\/\//.test(u)) return send(res, 400, 'text/plain; charset=utf-8', 'Lien invalide');
       const r = await fetchPlaylist(u), t = r.text;
-      if (!r.ok || !t.startsWith('#EXTM3U')) return send(res, r.ok ? 502 : r.status, 'text/plain; charset=utf-8', 'Flux indisponible');
-      let src = r;
+      if (!r.ok || !t.startsWith('#EXTM3U')) {
+        const status = r.ok ? 502 : r.status;
+        if (trace) playbackLog.write(trace, { stage: 'media', level: 'error', status, upstream: r.status, upstreamMs: r.ms, result: r.ok ? 'Réponse non HLS' : 'Playlist refusée en amont', host: playbackLog.host(r.url), player: playbackLog.player(req), ms: Date.now() - playbackRequest.start, transport: segMode(req, cfg), mode: vodLive ? 'vod' : cfg.adMode });
+        return send(res, status, 'text/plain; charset=utf-8', 'Flux indisponible');
+      }
+      let src = r, adState, adFailure;
       if (live && cfg.relay && process.env.MIDAD !== '0') {
         live.fmp4 = live.mode === 'swap' && !!live.codec ? /^#EXT-X-MAP:/m.test(t) : null;
         const playbackKey = base + '|' + live.mode + '|' + u;
@@ -2111,13 +2147,21 @@ async function handler(req, res) {
           try {
             const alternate = await adFreeMedia(live);
             src = alternate.r;
+            adState = 'Secours utilisé';
             liveAdReturn.remember(playbackKey, alternate);
             store.incr('midad');
-          } catch { store.incr('midad_echec'); }
+          } catch (e) {
+            adState = 'Secours indisponible';
+            if (trace) adFailure = playbackLog.failure(e).result;
+            store.incr('midad_echec');
+          }
         } else {
-          if (announced) { adFreeMedia(live).catch(() => {}); store.incr('midad_pre'); }
+          if (announced) { adState = 'Pub annoncée'; adFreeMedia(live).catch(() => {}); store.incr('midad_pre'); }
           src = await liveAdReturn.resume(playbackKey, r);
+          if (src !== r) adState = 'Secours maintenu';
         }
+      } else if (trace && !vodLive && AD_RE.test(t)) {
+        adState = 'Pub dans la playlist';
       }
       let body = cleanMedia(absolutize(src.text, src.url));
       if (src !== r) res._dbg = 'sans-pub';
@@ -2125,7 +2169,8 @@ async function handler(req, res) {
       if (/cloudfront/.test(u)) body = body.replace(/-unmuted/g, '-muted'); // rediffs réservées aux abonnés : seuls les segments « muted » sont ouverts
       if (!vodLive && !live && /-muted\./.test(body)) body = await recoverMuted(body).catch(() => body); // sons coupés (DMCA) : on essaie de retrouver l'original
       const sm = segMode(req, cfg); res._dbg = 'seg=' + sm;
-      if (sm !== 'direct') body = viaAddonSegments(body, originOf(req), base, sm);
+      if (sm !== 'direct') body = viaAddonSegments(body, originOf(req), base, sm, trace);
+      if (trace) playbackLog.media(trace, { body, source: src.url, status: 200, upstream: src.status, upstreamMs: src.ms, ms: Date.now() - playbackRequest.start, transport: sm, reader: playbackLog.player(req), mode: vodLive ? 'vod' : cfg.adMode, ad: adState, note: adFailure, watchLive: !vodLive });
       return send(res, 200, 'application/vnd.apple.mpegurl', body, { 'Cache-Control': 'no-store' });
     }
     if (seg[0] === 's' && seg[1] && !segAddonOk()) return send(res, 403, 'text/plain; charset=utf-8', 'Relais de morceaux désactivé sur ce serveur (SEGMENTS_ADDON=0)');
@@ -2134,10 +2179,10 @@ async function handler(req, res) {
     if (seg[0] === 's' && seg[1]) { // morceau de vidéo relayé avec sa taille (lecteurs mpv/ffmpeg) ; l'adresse est chiffrée par nous : ce n'est pas un relais ouvert
       const id = strip(seg[1]).replace(/\.[a-z0-9]{2,4}$/i, '');
       const token = new URL(req.url, 'http://x').searchParams.get('t');
-      const u = sealLib.open(token ?? id);
+      const { url: u, trace } = playbackLog.untag(sealLib.open(token ?? id));
       if (!u || !/^https:\/\//.test(u)) return send(res, 400, 'text/plain; charset=utf-8', 'Lien invalide');
       if (token !== null && id !== segmentId(u)) return send(res, 400, 'text/plain; charset=utf-8', 'Segment invalide');
-      return relaySegment(req, res, u, akChk.id);
+      return relaySegment(req, res, u, akChk.id, F.logs ? trace : null);
     }
 
     if (seg[0] === 'p' && seg[1]) { // sélectionne la source de lecture automatique
@@ -2145,20 +2190,31 @@ async function handler(req, res) {
       if (!LOGIN_RE.test(login)) return send(res, 400, 'text/plain; charset=utf-8', 'Nom de chaîne invalide');
       if (alertCatalog && !alertCatalog.logins.includes(login)) return send(res, 404, 'text/plain', 'Chaîne non surveillée');
       if (F.maint) return send(res, 503, 'text/plain; charset=utf-8', 'Addon en maintenance');
-      const { cfg: selected, primary, alternate, replay } = await playbackSource(login, cfg, auth);
+      if (F.logs) playbackRequest = { trace: playbackLog.newTrace(login), stage: 'master', start: Date.now() };
+      const selection = await playbackSource(login, cfg, auth);
+      const { cfg: selected, primary, alternate, replay } = selection;
       cfg = selected;
       const sm = segMode(req, cfg), tagLive = cfg.relay && process.env.MIDAD !== '0' ? login : undefined;
       store.incr('play'); store.top(login); store.user(pseudo, { ch: login, dev: cfg.device }); store.incr('seg_' + sm); store.incr('d:' + store.day() + ':seg_' + sm);
       if (replay) store.incr('vodlive');
       store.log({ k: 'play', u: pseudo || undefined, ch: login, seg: sm, lecteur: String(req.headers['user-agent'] || '').slice(0, 40) || undefined, relais: replay ? 'rediffusion sans pub' : alternate?.name || 'officiel', ms: Date.now() - t0, appareil: cfg.device || undefined, dev });
-      if (primary?.offline) return send(res, 404, 'text/plain; charset=utf-8', 'Chaîne hors ligne');
+      if (primary?.offline) {
+        logPlaybackSource(playbackRequest, req, selection, [], sm, 404, 'Chaîne hors ligne');
+        return send(res, 404, 'text/plain; charset=utf-8', 'Chaîne hors ligne');
+      }
       const raw = replay?.text || (alternate ? mergedMaster(alternate, primary, cfg) : absolutize(primary.text, primary.url));
       const master = cfgLib.filterMaster(raw, cfg, true);
-      if (!variantsOf(master).some(v => !v.audio)) return send(res, 502, 'text/plain; charset=utf-8', 'Aucune qualité compatible avec ce profil');
-      const rewritten = replay ? pcMaster(markVodMaster(master), originOf(req), base, 'direct')
-        : pcOn(cfg) || sm !== 'direct' || tagLive ? pcMaster(master, originOf(req), base, sm, tagLive, cfg.tier) : master;
+      if (!variantsOf(master).some(v => !v.audio)) {
+        logPlaybackSource(playbackRequest, req, selection, variantsOf(raw), sm, 502, 'Aucune qualité compatible');
+        return send(res, 502, 'text/plain; charset=utf-8', 'Aucune qualité compatible avec ce profil');
+      }
+      const trace = playbackRequest?.trace;
+      const rewritten = replay ? pcMaster(markVodMaster(master), originOf(req), base, 'direct', undefined, undefined, trace)
+        : pcOn(cfg) || sm !== 'direct' || tagLive ? pcMaster(master, originOf(req), base, sm, tagLive, cfg.tier, trace) : master;
       const source = replay ? 'vod' : alternate?.name;
-      return send(res, 200, 'application/vnd.apple.mpegurl', oneAudio(rewritten, req), { 'Cache-Control': 'no-store', ...(source && { 'X-Relais': source }) });
+      const finalMaster = oneAudio(rewritten, req);
+      logPlaybackSource(playbackRequest, req, selection, variantsOf(finalMaster), sm, 200, 'Playlist principale servie');
+      return send(res, 200, 'application/vnd.apple.mpegurl', finalMaster, { 'Cache-Control': 'no-store', ...(source && { 'X-Relais': source }) });
     }
     if (seg[0] === 'relais' && seg[1]) { // diagnostic : quels relais répondent depuis ce PC ?
       const login = seg[1].toLowerCase();
@@ -2345,11 +2401,13 @@ async function handler(req, res) {
       const login = strip(seg[2]).replace(/^twitch:/, '').toLowerCase();
       if (!LOGIN_RE.test(login)) return json(res, { streams: [] });
       if (F.maint) return maint();
-      const [{ cfg: selected, primary: s, alternate: b, replay }, info] = await Promise.all([playbackSource(login, cfg, auth), Promise.race([channelInfo(login), new Promise(r => setTimeout(() => r(null), 1500))])]);
+      if (F.logs) playbackRequest = { trace: playbackLog.newTrace(login), stage: 'sources', start: Date.now() };
+      const [selection, info] = await Promise.all([playbackSource(login, cfg, auth), Promise.race([channelInfo(login), new Promise(r => setTimeout(() => r(null), 1500))])]);
+      const { cfg: selected, primary: s, alternate: b, replay } = selection;
       cfg = selected;
       store.incr('stream'); store.incr('d:' + store.day() + ':stream'); store.user(pseudo, { ch: login, dev: cfg.device });
       const who = { u: pseudo || undefined, appareil: cfg.device || undefined, dev };
-      if (s?.offline) { store.incr('stream_offline'); store.log({ k: 'stream', ...who, ch: login, etat: 'hors ligne', ms: Date.now() - t0 }); return json(res, { streams: [] }); }
+      if (s?.offline) { logPlaybackSource(playbackRequest, req, selection, [], segMode(NOUA, cfg), 200, 'Chaîne hors ligne'); store.incr('stream_offline'); store.log({ k: 'stream', ...who, ch: login, etat: 'hors ligne', ms: Date.now() - t0 }); return json(res, { streams: [] }); }
       store.incr(b ? 'stream_relay' : 'stream_official'); store.top(login);
       store.log({ k: 'stream', ...who, ch: login, relais: replay ? 'rediffusion sans pub' : b?.name || 'officiel', relais_ms: b?.ms, ms: Date.now() - t0, plafond: cfg.cap || undefined });
       const raw = replay?.text || (b ? mergedMaster(b, s, cfg) : absolutize(s.text, s.url));
@@ -2358,15 +2416,17 @@ async function handler(req, res) {
       const video = vars.filter(v => !v.audio && cfgLib.keepVariant(v, cfg)).sort(byQuality);
       // Affichage dans la liste des sources de Stremio : nom court à gauche, détails sur plusieurs lignes à droite.
       const sm0 = segMode(NOUA, cfg);
+      logPlaybackSource(playbackRequest, req, selection, video, sm0, 200, video.length ? 'Sources proposées' : 'Aucune qualité compatible');
+      const trace = playbackRequest?.trace;
       const liveAdSwitch = cfg.relay && process.env.MIDAD !== '0';
       const adStatus = (switches, filtered) => replay ? 'replay' : switches ? 'active' : filtered ? 'filtered' : 'direct';
       const fixedStatus = v => adStatus(liveAdSwitch, relayUrls?.has(v.url));
       const autoStatus = adStatus(liveAdSwitch, !!b);
       const fixedUrl = v => {
         const origin = originOf(req);
-        if (replay) return pcUrl(origin, base, v.url + VOD_MARK, 'direct');
-        if (liveAdSwitch) return liveMediaUrl(origin, base, v.url, login, v, cfg.tier);
-        return pcOn(cfg) || sm0 !== 'direct' ? pcUrl(origin, base, v.url, sm0) : v.url;
+        if (replay) return pcUrl(origin, base, playbackLog.tag(v.url + VOD_MARK, trace, v), 'direct');
+        if (liveAdSwitch) return liveMediaUrl(origin, base, v.url, login, v, cfg.tier, trace);
+        return pcOn(cfg) || sm0 !== 'direct' ? pcUrl(origin, base, playbackLog.tag(v.url, sm0 === 'worker' ? null : trace, v), sm0) : v.url;
       };
       try {
       // Colonne de droite étroite dans Stremio : lignes courtes (≈ 24 caractères) pour ne rien couper.
@@ -2387,6 +2447,7 @@ async function handler(req, res) {
     }
     send(res, 404, 'text/html; charset=utf-8', BLANK);
   } catch (e) {
+    if (playbackRequest) playbackLog.write(playbackRequest.trace, { stage: playbackRequest.stage, level: 'error', ...playbackLog.failure(e), ms: Date.now() - playbackRequest.start, player: playbackLog.player(req) });
     console.error('requête :', e.message);
     store.incr('err'); store.incr('d:' + store.day() + ':err'); store.log({ k: 'erreur', u: pseudo || undefined, ou: String(req.url).split('?')[0].replace(/^\/a\/[^/]+/, '/a/…').slice(0, 60), msg: e.message });
     if (!res.headersSent) json(res, { error: e.message });

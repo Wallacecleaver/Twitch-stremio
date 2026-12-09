@@ -57,6 +57,8 @@ input,select{font:inherit;font-size:.86rem;color:var(--t);background:var(--el);b
 .btn{font:inherit;font-size:.85rem;font-weight:600;color:var(--t);background:var(--el);border:1px solid var(--bd);border-radius:8px;padding:8px 14px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:.15s;text-decoration:none}.btn:hover{background:var(--hv);border-color:var(--bx)}.btn svg{width:15px;height:15px}.btn.pr{background:var(--a);border-color:var(--a)}.btn.pr:hover{background:var(--ah)}.btn.dg{color:var(--ko)}.btn.dg:hover{border-color:rgba(239,68,68,.5);background:var(--kos)}.btn:disabled{opacity:.5;cursor:wait}
 .live{display:inline-flex;align-items:center;gap:7px;font-size:.78rem;color:var(--t2)}.live i{width:8px;height:8px;border-radius:50%;background:var(--ok);animation:p 1.6s infinite}.live.off i{background:var(--t3);animation:none}@keyframes p{50%{opacity:.35}}
 .logs{max-height:68vh;overflow:auto;font-size:.82rem}
+.pb-list{display:grid;max-height:68vh;overflow:auto}.pb-row{display:grid;grid-template-columns:130px minmax(145px,.8fr) minmax(220px,2fr);gap:14px;padding:13px 15px;border-bottom:1px solid var(--bd);font-size:.84rem}.pb-row:last-child{border-bottom:0}.pb-cell{min-width:0;display:grid;align-content:start;gap:4px;overflow-wrap:anywhere}.pb-key{justify-self:start;font:inherit}.pb-row .dim{color:var(--t2);line-height:1.55}.pb-meta{display:flex;flex-wrap:wrap;gap:4px 12px}.pb-meta span{white-space:nowrap}.pb-row[data-level=error] .pb-result{color:var(--ko)}.pb-row[data-level=warn] .pb-result{color:#fbbf24}
+@media(max-width:720px){.pb-row{grid-template-columns:1fr 1fr}.pb-cell:last-child{grid-column:1/-1}.pb-list{max-height:none}}
 .le{display:grid;grid-template-columns:150px 64px 82px 130px 1fr;gap:12px;align-items:start;padding:9px 20px;border-bottom:1px solid var(--bs)}.le:hover{background:rgba(255,255,255,.025)}.le.ERROR{background:rgba(239,68,68,.05);box-shadow:inset 2px 0 var(--ko)}.le.WARN{box-shadow:inset 2px 0 var(--wa)}
 .lt{color:var(--t3);font-family:var(--mono);font-size:.76rem;white-space:nowrap}.lm{word-break:break-word}.lm .k{color:var(--t3)}
 @media(max-width:900px){.le{grid-template-columns:1fr auto;gap:6px 10px}.le .lm{grid-column:1/-1}.le>:nth-child(3),.le>:nth-child(4){justify-self:start}}
@@ -226,6 +228,19 @@ pre{background:var(--bg2);border:1px solid var(--bs);border-radius:var(--r);padd
    <button class="btn" id="pause">Pause</button><a class="btn" href="/admin/api/export?fmt=csv" title="Télécharger le journal">Exporter</a><button class="btn dg" id="clr">Vider</button>
    <span class="live" id="live"><i></i><span>En direct</span></span>
   </div></div><div class="sb np"><div class="logs" id="logs"></div></div></div>
+</div>
+
+<div class="page" id="p-playback">
+ <div class="hero"><div><h1>Logs lecture</h1><p>Retrouve une lecture par chaîne ou par identifiant. Le journal couvre les requêtes vues par l’addon. Les erreurs internes de Stremio et les segments livrés directement par Twitch ou Cloudflare restent côté lecteur.</p></div></div>
+ <div class="sec"><div class="sh"><div class="stt">Événements de lecture <span class="cnt" id="pbCount">0</span></div>
+  <div class="ctl">
+   <div class="f"><label for="pbSearch">Chaîne ou identifiant</label><input id="pbSearch" type="search" placeholder="ex. kamet0" maxlength="40" autocomplete="off" spellcheck="false"></div>
+   <div class="f"><label for="pbHeight">Qualité</label><select id="pbHeight"><option value="0">Toutes</option><option value="2160">4K (2160p)</option><option value="1440">1440p</option><option value="1080">1080p</option><option value="720">720p</option></select></div>
+   <div class="f"><label for="pbIssues">Événements</label><select id="pbIssues"><option value="0">Tous</option><option value="1">Alertes et erreurs</option></select></div>
+   <button class="btn" id="pbRefresh" type="button">Actualiser</button><button class="btn" id="pbPause" type="button">Pause</button><button class="btn" id="pbCopy" type="button" disabled>Copier les logs</button>
+  </div></div>
+  <div class="sb np"><p class="dim" id="pbState" style="padding:0 15px" role="status">Chargement…</p><div class="pb-list" id="pbList"></div></div>
+ </div>
 </div>
 
 <div class="page" id="p-diag">
@@ -410,8 +425,8 @@ pre{background:var(--bg2);border:1px solid var(--bs);border-radius:var(--r);padd
 /*{{ANNJS}}*/
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const IC={pub:'M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z',alerts:'M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 0 0-5-5.92V4a1 1 0 0 0-2 0v1.08A6 6 0 0 0 6 11v5l-2 2v1h16v-1z',seg:'M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z',dash:'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z',users:'M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z',relays:'M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z',logs:'M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-6 10H6v-2h8v2zm4-4H6v-2h12v2z',acct:'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',diag:'M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.99 5.99 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM10 17l-3.5-3.5 1.41-1.41L10 14.17l4.59-4.59L16 11l-6 6z',site:'M3 5h18v14H3V5zm2 2v10h14V7H5zm2 2h6v2H7V9zm0 4h10v2H7v-2z',set:'M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.5.5 0 0 0-.48-.41h-3.84a.5.5 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.5.5 0 0 0-.59.22L2.74 8.87a.5.5 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z'};
-const TABS=[['dash','Dashboard'],['users','Utilisateurs'],['logs','Journal'],['relays','Relais'],['pub','Pub'],['seg','Vidéo'],['diag','Diagnostic'],['alerts','Alertes'],['site','Page config'],['set','Paramètres']];
-$('#tabs').innerHTML=TABS.map(([k,l])=>'<button class="tab" data-k="'+k+'"><svg viewBox="0 0 24 24"><path d="'+IC[k]+'"/></svg>'+l+(k==='logs'?'<span class="c" id="errN" hidden></span>':k==='pub'?'<span class="c" id="adN" hidden></span>':'')+'</button>').join('');
+const TABS=[['dash','Dashboard'],['users','Utilisateurs'],['logs','Journal'],['relays','Relais'],['pub','Pub'],['seg','Vidéo'],['diag','Diagnostic'],['alerts','Alertes'],['site','Page config'],['set','Paramètres'],['playback','Logs lecture']];
+$('#tabs').innerHTML=TABS.map(([k,l])=>'<button class="tab" data-k="'+k+'"><svg viewBox="0 0 24 24"><path d="'+(IC[k]||IC.logs)+'"/></svg>'+l+(k==='logs'?'<span class="c" id="errN" hidden></span>':k==='pub'?'<span class="c" id="adN" hidden></span>':'')+'</button>').join('');
 let S=null,paused=false,timer=null,cur='dash';try{cur=localStorage.admtab||'dash'}catch{}if(cur==='acct')cur='diag';if(!TABS.some(t=>t[0]===cur))cur='dash';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n=x=>Number(x||0).toLocaleString('fr-FR'),pct=(a,b)=>b?Math.round(100*a/b)+' %':'–';
@@ -420,7 +435,7 @@ const dur=s=>{s=Math.max(0,Math.floor(s));const d=Math.floor(s/86400),h=Math.flo
 let UP0=null,UPAT=0; // temps de fonctionnement : repris à chaque mise à jour du serveur, puis compté seconde par seconde ici
 setInterval(()=>{if(UP0!=null){const e=document.getElementById('upt');if(e)e.textContent=dur(UP0+(Date.now()-UPAT)/1000)}},1000);
 const toast=(m,e)=>{const d=document.createElement('div');d.className='tt'+(e?' e':'');d.textContent=m;$('#toast').append(d);setTimeout(()=>d.remove(),3200)};
-function go(k){cur=k;try{localStorage.admtab=k}catch{}if(k==='pub')setTimeout(()=>loadPub(true),0);if(k==='alerts')setTimeout(()=>{window.loadAlertUsers();loadAlerts();telegramRequest()},0);if(k==='seg'&&typeof loadSeg==='function')setTimeout(()=>{loadSeg();loadKeys()},0);$$('.page').forEach(p=>p.classList.toggle('on',p.id==='p-'+k));$$('.tab').forEach(t=>t.classList.toggle('on',t.dataset.k===k))}
+function go(k){cur=k;try{localStorage.admtab=k}catch{}if(k==='pub')setTimeout(()=>loadPub(true),0);if(k==='alerts')setTimeout(()=>{window.loadAlertUsers();loadAlerts();telegramRequest()},0);if(k==='seg'&&typeof loadSeg==='function')setTimeout(()=>{loadSeg();loadKeys()},0);if(k==='playback')setTimeout(loadPlayback,0);$$('.page').forEach(p=>p.classList.toggle('on',p.id==='p-'+k));$$('.tab').forEach(t=>t.classList.toggle('on',t.dataset.k===k))}
 
 let SITE0=null,SITE_OK=false;const dirty=v=>{const e=$('#sSt');e.textContent=v?'Modifications non enregistrées':'';e.classList.toggle('dirty',!!v)};const SWC=['#9d5cff','#6366f1','#0ea5e9','#10b981','#f59e0b','#ef4444','#ec4899'];let sCol='#9d5cff';
 const DEFLEGAL='Addon gratuit et non officiel · n\'héberge aucun contenu';
@@ -707,6 +722,44 @@ $('#adAck').onclick=()=>adDo({action:'ack'},'');
 $('#adClr').onclick=()=>{if(confirm('Vider toutes les alertes ?'))adDo({action:'clear'},'')};
 setInterval(()=>{if(cur==='pub'&&!document.hidden)loadPub(false)},10000);
 async function api(p,o){const r=await fetch('/admin/api/'+p,o);if((r.headers.get('content-type')||'').includes('html')){location.reload();return{}}return r.json()}
+const pbStage={sources:'Sources Stremio',master:'Playlist principale',media:'Playlist vidéo',segment:'Segment vidéo'};
+const pbTransport={direct:'Segments chez Twitch',worker:'Segments via Cloudflare',addon:'Segments via l’addon'};
+const pbMode={shadow:'Swap+',swap:'Swap / VAFT',vod:'VOD en direct',proxy:'Proxys',direct:'Direct'};
+const pbCodec={avc:'H.264',hevc:'HEVC',av1:'AV1',vp9:'VP9'};
+const pbTime=new Intl.DateTimeFormat('fr-FR',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const pbQuality=v=>[v.height?v.height+'p':'',v.fps?v.fps+' i/s':'',pbCodec[v.codec],v.bw?(v.bw/1e6).toFixed(1)+' Mb/s':''].filter(Boolean).join(' · ');
+let pbRows=[],pbPaused=false,pbRequest=0,pbDebounce;
+function pbDetails(e){
+ return [e.status?'HTTP '+e.status:'',e.upstream&&e.upstream!==e.status?'Amont HTTP '+e.upstream:'',e.ms!=null?e.ms+' ms':'',e.upstreamMs!=null?'Amont '+e.upstreamMs+' ms':'',e.ttfb!=null?'Premier octet '+e.ttfb+' ms':'',
+  pbMode[e.mode],e.cap?'Plafond '+e.cap+'p':'',e.hevc?'HEVC / AV1 demandé':'',pbTransport[e.transport],e.player,e.source,e.host,e.format,
+  e.seq!=null?'Séquence '+e.seq:'',e.segments!=null?e.segments+' segment'+(e.segments>1?'s':''):'',e.target?'Cible '+e.target+' s':'',e.disc?'Discontinuités '+e.disc:'',
+  e.init?'Initialisation présente':'',e.parts?'Segments partiels':'',e.stalledMs?'Figée depuis '+Math.round(e.stalledMs/1000)+' s':'',
+  e.bytes!=null?n(e.bytes)+' octets':'',e.range?'Requête Range':'',e.ad,e.note].filter(Boolean);
+}
+function showPlayback(data){
+ pbRows=data.rows||[];$('#pbCount').textContent=pbRows.length;$('#pbCopy').disabled=!pbRows.length;
+ $('#pbState').textContent=!data.enabled?'Le journal d’activité est désactivé dans Paramètres.':pbRows.length?'Clique sur un identifiant pour isoler une lecture.':'Aucun événement pour ces filtres. Relance le flux dans Stremio.';
+ $('#pbList').innerHTML=pbRows.map(e=>{
+  const variants=(e.variants||[]).map(pbQuality).filter(Boolean).join('  |  '), level=['warn','error'].includes(e.level)?e.level:'info';
+  return '<div class="pb-row" data-level="'+level+'"><div class="pb-cell"><time datetime="'+new Date(e.t).toISOString()+'">'+esc(pbTime.format(e.t))+'</time><button type="button" class="lnk pb-key" data-pb-id="'+esc(e.id)+'" title="Filtrer cette lecture">'+esc(e.id)+'</button></div>'
+   +'<div class="pb-cell"><b>'+esc(e.channel)+'</b><span>'+esc(pbStage[e.stage]||e.stage)+(e.height?' · '+esc(pbQuality(e)):'')+'</span></div>'
+   +'<div class="pb-cell"><b class="pb-result">'+esc(e.result)+'</b><div class="pb-meta dim">'+pbDetails(e).map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>'
+   +(variants?'<span class="dim">Qualités proposées · '+esc(variants)+'</span>':'')+'</div></div>';
+ }).join('');
+}
+async function loadPlayback(){
+ const req=++pbRequest,q=new URLSearchParams({search:$('#pbSearch').value,height:$('#pbHeight').value,issues:$('#pbIssues').value});
+ try{const data=await api('playback-logs?'+q);if(req===pbRequest)showPlayback(data)}catch{if(req===pbRequest)$('#pbState').textContent='Impossible de charger les logs de lecture.'}
+}
+$('#pbSearch').addEventListener('input',()=>{clearTimeout(pbDebounce);pbDebounce=setTimeout(loadPlayback,220)});
+$('#pbHeight').onchange=$('#pbIssues').onchange=$('#pbRefresh').onclick=loadPlayback;
+$('#pbPause').onclick=()=>{pbPaused=!pbPaused;$('#pbPause').textContent=pbPaused?'Reprendre':'Pause';if(!pbPaused)loadPlayback()};
+$('#pbList').onclick=e=>{const b=e.target.closest('[data-pb-id]');if(b){$('#pbSearch').value=b.dataset.pbId;loadPlayback()}};
+$('#pbCopy').onclick=async()=>{
+ const lines=pbRows.map(e=>[pbTime.format(e.t),e.id,e.channel,pbStage[e.stage]||e.stage,pbQuality(e),e.result,...pbDetails(e),...(e.variants||[]).map(pbQuality)].filter(Boolean).join(' · '));
+ try{await navigator.clipboard.writeText(lines.join('\n'));toast('Logs copiés')}catch{toast('Copie indisponible dans ce navigateur',1)}
+};
+setInterval(()=>{if(cur==='playback'&&!pbPaused&&!document.hidden)loadPlayback()},5000);
 const card=(c,ic,l,v,s)=>'<div class="sc"><div class="si '+c+'"><svg viewBox="0 0 24 24"><path d="'+ic+'"/></svg></div><div class="sl">'+l+'</div><div class="sv">'+v+'</div><div class="ss">'+s+'</div></div>';
 const mc=(c,ic,l,v,sub)=>'<div class="mc"><div class="si '+c+'"><svg viewBox="0 0 24 24"><path d="'+ic+'"/></svg></div><div><b>'+v+'</b><span>'+l+' · '+sub+'</span></div></div>';
 const bi=(rows,empty)=>rows.length?rows.map(([a,b,w])=>'<div><div class="bi"><span>'+a+'</span><span>'+b+'</span></div>'+(w!=null?'<div class="bar"><i style="width:'+w+'%"></i></div>':'')+'</div>').join(''):'<div class="be">'+(empty||'Aucune donnée')+'</div>';
