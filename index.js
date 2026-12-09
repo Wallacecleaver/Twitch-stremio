@@ -1191,14 +1191,14 @@ function vodLiveWindow(text, keep = VOD_KEEP) { // rediffusion en cours → list
 }
 // liste principale d'une rediffusion → ses adresses de qualité portent la marque (puis pcMaster les chiffre)
 const markVodMaster = text => text.split(/\r?\n/).map(l => /^https?:\/\//.test(l) ? l + VOD_MARK : l).join('\n');
-async function vodMaster(id, oauth, liveCfg = null) {
+async function vodMaster(id, oauth, liveCfg = null, hevc = !!liveCfg?.hevc) { // hevc : demande aussi les qualités HEVC / AV1 (1440p)
   const errs = [];
   const publicTries = liveCfg ? VOD_TRIES.filter(t => t.cid === GQL_CLIENT_ID && t.pt === 'site') : VOD_TRIES;
   const tries = oauth ? [{ cid: GQL_CLIENT_ID, pt: 'site', path: '/vod/', auth: 1 }, { cid: GQL_CLIENT_ID, pt: 'site', path: '/vod/v2/', auth: 1 }, ...publicTries] : publicTries;
   const one = async (t, i) => {
     try {
       const k = await vodToken(id, t.cid, t.pt, t.auth ? oauth : null);
-      const codecs = liveCfg?.hevc ? { supported_codecs: 'av1,h265,h264' } : {};
+      const codecs = hevc ? { supported_codecs: 'av1,h265,h264' } : {};
       const url = 'https://usher.ttvnw.net' + t.path + id + '.m3u8?' + new URLSearchParams({ nauth: k.value, nauthsig: k.signature, allow_source: 'true', allow_audio_only: 'true', allow_spectre: 'true', player: 'twitchweb', playlist_include_framerate: 'true', ...codecs, p: String(Math.floor(Math.random() * 1e7)) });
       const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) }), raw = await r.text();
       if (!r.ok || !raw.startsWith('#EXTM3U')) throw new Error('usher : HTTP ' + r.status);
@@ -1207,7 +1207,7 @@ async function vodMaster(id, oauth, liveCfg = null) {
       return { url, text };
     } catch (e) { errs.push('essai ' + (i + 1) + (t.auth ? ' (compte)' : '') + ' ' + e.message); throw e; }
   };
-  if (liveCfg?.hevc) {
+  if (hevc) {
     const settled = await Promise.allSettled(tries.map(one));
     const available = settled.filter(r => r.status === 'fulfilled').map(r => r.value);
     const height = r => Math.max(0, ...variantsOf(r.text).map(v => v.h));
@@ -1215,22 +1215,30 @@ async function vodMaster(id, oauth, liveCfg = null) {
   } else {
     try { return await Promise.any(tries.map(one)); } catch { /* pas de liste Usher utilisable */ }
   }
-  if (liveCfg) throw new Error('Rediffusion du live indisponible');
+  if (liveCfg) {
+    const reasons = [...new Set(errs.map(x => /usher : HTTP \d{3}|liste vide/.exec(x)?.[0] || 'erreur réseau ou jeton refusé'))];
+    throw Object.assign(new Error('Rediffusion du live indisponible'), { reason: reasons.join(', ') });
+  }
   try { return await vodDirect(id); } catch (e) { errs.push('cdn ' + e.message); }
   throw new Error('Rediffusion indisponible — ' + errs.join(' ; '));
 }
 async function liveReplay(login, cfg, auth) {
   if (!cfg.vod) return {};
   if (!FEAT.vods || !sealLib.available()) return { replayNote: 'Mode VOD indisponible sur ce serveur' };
+  let step = 'recherche de la rediffusion';
   try {
     const id = await liveVodId(login);
+    step = 'ouverture de la rediffusion';
     if (!id) return { replayNote: 'Rediffusion du live introuvable' };
     const replay = await vodMaster(id, auth, cfg);
     const best = variantsOf(replay.text).filter(v => !v.audio).sort(byQuality)[0];
     const candidate = await shortPlaybackProbe(cleanMediaFrom(replay, { cfg, h: best.h, bw: best.bw }), 1200);
     if (candidate) return { replay: candidate.variant.url === best.url ? replay : { ...replay, text: singleVariantMaster(replay.text, candidate.url) } };
     return { replayNote: 'Playlist vidéo de la rediffusion indisponible' };
-  } catch { store.incr('vodlive_repli'); return { replayNote: 'Lecture de la rediffusion indisponible' }; }
+  } catch (e) {
+    store.incr('vodlive_repli');
+    return { replayNote: 'Lecture de la rediffusion indisponible (' + step + ' : ' + (e.reason || playbackLog.failure(e).result) + ')' };
+  }
 }
 function sourceSettings(cfg, primary) {
   const master = primary?.text ? cfgLib.filterMaster(absolutize(primary.text, primary.url), cfg, true) : '';
@@ -1287,7 +1295,7 @@ function logPlaybackSource(request, req, { cfg, primary, alternate, replay, repl
   if (!request) return;
   const source = replay || startupSource || alternate || primary;
   playbackLog.write(request.trace, {
-    stage: request.stage, level: status >= 500 ? 'error' : status >= 400 ? 'warn' : 'info', status, result,
+    stage: request.stage, level: status >= 500 ? 'error' : status >= 400 || replayNote || /^Aucun secours/.test(startupNote || '') ? 'warn' : 'info', status, result,
     ms: Date.now() - request.start, player: playbackLog.player(req), cap: cfg.cap || undefined, mode: cfg.adMode,
     source: replay ? 'Rediffusion du live' : source?.name ? (/^Secours /.test(source.name) ? 'Secours Twitch' : 'Proxy') : 'Twitch direct',
     note: [replayNote, startupNote].filter(Boolean).join(' · ') || undefined,
@@ -2335,7 +2343,7 @@ async function handler(req, res) {
           const m = /^twitchvod:([^:]+):(\d+)$/.exec(strip(seg[2]));
           if (!m) return json(res, { streams: [] });
           const vinfo = (async () => { try { const cv = await withTimeout(channelVods(m[1]), 2500, null), n = cv && [...cv.archives, ...cv.highlights].find(x => x.id === m[2]); return n ? { dur: n.lengthSeconds ? dur(n.lengthSeconds) : '', when: ago(n.publishedAt), game: n.game ? n.game.displayName : '' } : {}; } catch { return {}; } })();
-          const [vm, vx] = await Promise.all([vodMaster(m[2], auth), vinfo]), vars = variantsOf(vm.text), video = vars.filter(v => !v.audio && cfgLib.keepVariant(v, cfg)).sort(byQuality);
+          const [vm, vx] = await Promise.all([vodMaster(m[2], auth, null, !!cfg.hevc), vinfo]), vars = variantsOf(vm.text), video = vars.filter(v => !v.audio && cfgLib.keepVariant(v, cfg)).sort(byQuality);
           store.incr('vod'); store.user(pseudo, { ch: m[1], dev: cfg.device }); store.log({ k: 'stream', u: pseudo || undefined, ch: m[1], etat: 'rediff', ms: Date.now() - t0, dev });
           const fixed = video.slice(0, cfg.fixed).map(v => ({ ...fmtLib.render(cfg.fmt, { brand: BR, kind: 'fixed', vod: true, ...vx, h: v.h, fps: v.fps ? (v.fps > 30 ? v.fps : 30) : 0, short: v.h ? v.h + 'p' + (v.fps > 30 ? v.fps : '') : v.name, rawName: v.name }), url: pcOn(cfg) || (vm.direct && sealLib.available()) ? pcUrl(originOf(req), base, v.url, segMode(NOUA, cfg)) : v.url }));
           const auto = { ...fmtLib.render(cfg.fmt, { brand: BR, kind: 'auto', vod: true, ...vx, cap: cfg.cap }), url: originOf(req) + base + '/v/' + m[2] + '.m3u8' };
@@ -2355,7 +2363,7 @@ async function handler(req, res) {
     if (seg[0] === 'v' && seg[1] && F.vods) { // liste de lecture d'une rediffusion avec le plafond de qualité du profil
       const id = strip(seg[1]).replace(/\.m3u8$/, '');
       if (!/^\d+$/.test(id)) return send(res, 400, 'text/plain; charset=utf-8', 'Rediffusion invalide');
-      const vm = await vodMaster(id, auth), fin = pcOn(cfg) || (vm.direct && sealLib.available()) ? pcMaster(vm.text, originOf(req), base, segMode(NOUA, cfg)) : vm.text;
+      const vm = await vodMaster(id, auth, null, !!cfg.hevc), fin = pcOn(cfg) || (vm.direct && sealLib.available()) ? pcMaster(vm.text, originOf(req), base, segMode(NOUA, cfg)) : vm.text;
       return send(res, 200, 'application/vnd.apple.mpegurl', cfgLib.filterMaster(fin, cfg), { 'Cache-Control': 'no-store' });
     }
     if (alertCatalog && seg[0] === 'catalog') {

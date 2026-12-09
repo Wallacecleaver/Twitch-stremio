@@ -57,7 +57,7 @@ input,select{font:inherit;font-size:.86rem;color:var(--t);background:var(--el);b
 .btn{font:inherit;font-size:.85rem;font-weight:600;color:var(--t);background:var(--el);border:1px solid var(--bd);border-radius:8px;padding:8px 14px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:.15s;text-decoration:none}.btn:hover{background:var(--hv);border-color:var(--bx)}.btn svg{width:15px;height:15px}.btn.pr{background:var(--a);border-color:var(--a)}.btn.pr:hover{background:var(--ah)}.btn.dg{color:var(--ko)}.btn.dg:hover{border-color:rgba(239,68,68,.5);background:var(--kos)}.btn:disabled{opacity:.5;cursor:wait}
 .live{display:inline-flex;align-items:center;gap:7px;font-size:.78rem;color:var(--t2)}.live i{width:8px;height:8px;border-radius:50%;background:var(--ok);animation:p 1.6s infinite}.live.off i{background:var(--t3);animation:none}@keyframes p{50%{opacity:.35}}
 .logs{max-height:68vh;overflow:auto;font-size:.82rem}
-.pb-list{display:grid;max-height:68vh;overflow:auto}.pb-row{display:grid;grid-template-columns:130px minmax(145px,.8fr) minmax(220px,2fr);gap:14px;padding:13px 15px;border-bottom:1px solid var(--bd);font-size:.84rem}.pb-row:last-child{border-bottom:0}.pb-cell{min-width:0;display:grid;align-content:start;gap:4px;overflow-wrap:anywhere}.pb-key{justify-self:start;font:inherit}.pb-row .dim{color:var(--t2);line-height:1.55}.pb-meta{display:flex;flex-wrap:wrap;gap:4px 12px}.pb-meta span{white-space:nowrap}.pb-row[data-level=error] .pb-result{color:var(--ko)}.pb-row[data-level=warn] .pb-result{color:#fbbf24}
+.pb-list{display:grid;max-height:68vh;overflow:auto}.pb-row{display:grid;grid-template-columns:130px minmax(145px,.8fr) minmax(220px,2fr);gap:14px;padding:13px 15px;border-bottom:1px solid var(--bd);font-size:.84rem}.pb-row:last-child{border-bottom:0}.pb-cell{min-width:0;display:grid;align-content:start;gap:4px;overflow-wrap:anywhere}.pb-key{justify-self:start;font:inherit}.pb-row .dim{color:var(--t2);line-height:1.55}.pb-meta{display:flex;flex-wrap:wrap;gap:4px 12px}.pb-meta span{white-space:nowrap}.pb-row[data-level=error] .pb-result{color:var(--ko)}.pb-row[data-level=warn] .pb-result{color:#fbbf24}.pb-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.pb-tag{padding:2px 8px;border-radius:99px;border:1px solid currentColor;font-size:.74rem;font-weight:600}.pb-tag[data-tone=ok]{color:#4ade80}.pb-tag[data-tone=warn]{color:#fbbf24}.pb-tag[data-tone=ko]{color:var(--ko)}.pb-row summary{cursor:pointer}
 @media(max-width:720px){.pb-row{grid-template-columns:1fr 1fr}.pb-cell:last-child{grid-column:1/-1}.pb-list{max-height:none}}
 .le{display:grid;grid-template-columns:150px 64px 82px 130px 1fr;gap:12px;align-items:start;padding:9px 20px;border-bottom:1px solid var(--bs)}.le:hover{background:rgba(255,255,255,.025)}.le.ERROR{background:rgba(239,68,68,.05);box-shadow:inset 2px 0 var(--ko)}.le.WARN{box-shadow:inset 2px 0 var(--wa)}
 .lt{color:var(--t3);font-family:var(--mono);font-size:.76rem;white-space:nowrap}.lm{word-break:break-word}.lm .k{color:var(--t3)}
@@ -736,16 +736,43 @@ function pbDetails(e){
   e.init?'Initialisation présente':'',e.parts?'Segments partiels':'',e.stalledMs?'Figée depuis '+Math.round(e.stalledMs/1000)+' s':'',
   e.bytes!=null?n(e.bytes)+' octets':'',e.range?'Requête Range':'',e.ad,e.note].filter(Boolean);
 }
+// Résumé lisible : ce que l'anti-pub a fait pour cet événement.
+function pbVerdict(e){
+ const note=e.note||'';
+ if(e.ad==='Secours indisponible'||/Aucun secours/.test(note))return['ko','Pub non évitée'];
+ if(e.ad==='Pub dans la playlist')return['ko','Pub dans le flux'];
+ if(e.ad==='Secours utilisé'||e.ad==='Secours maintenu')return['ok','Secours pendant la pub'];
+ if(e.ad==='Pub annoncée')return['warn','Pub annoncée'];
+ if(/Repli .*au démarrage/.test(note))return['warn','Pub au lancement : qualité réduite'];
+ if(/Secours compatible sélectionné/.test(note))return['ok','Pub au lancement : secours'];
+ if(e.source==='Rediffusion du live')return['ok','Rediffusion (~30 s)'];
+ return null;
+}
+// Les demandes identiques et rapprochées (moins de 15 s) sont regroupées sur une ligne.
+function pbGroup(rows){
+ const out=[],last=new Map();
+ for(const e of rows){
+  const key=[e.channel,e.stage,e.height,e.codec,e.result,e.level,e.ad,e.note,e.source,e.mode].join('|'),g=last.get(key);
+  if(g&&g.oldest-e.t<15000){g.count++;g.oldest=e.t}else{const x={e,count:1,oldest:e.t};out.push(x);last.set(key,x)}
+ }
+ return out;
+}
+const pbOpen=new Set();
 function showPlayback(data){
  pbRows=data.rows||[];$('#pbCount').textContent=pbRows.length;$('#pbCopy').disabled=!pbRows.length;
  $('#pbState').textContent=!data.enabled?'Le journal d’activité est désactivé dans Paramètres.':pbRows.length?'Clique sur un identifiant pour isoler une lecture.':'Aucun événement pour ces filtres. Relance le flux dans Stremio.';
- $('#pbList').innerHTML=pbRows.map(e=>{
+ $('#pbList').innerHTML=pbGroup(pbRows).map(({e,count})=>{
   const variants=(e.variants||[]).map(pbQuality).filter(Boolean).join('  |  '), level=['warn','error'].includes(e.level)?e.level:'info';
+  const v=pbVerdict(e), key=e.id+'|'+e.stage+'|'+(e.height||0);
+  const summary=[pbMode[e.mode],e.source,e.player].filter(Boolean).join(' · ');
   return '<div class="pb-row" data-level="'+level+'"><div class="pb-cell"><time datetime="'+new Date(e.t).toISOString()+'">'+esc(pbTime.format(e.t))+'</time><button type="button" class="lnk pb-key" data-pb-id="'+esc(e.id)+'" title="Filtrer cette lecture">'+esc(e.id)+'</button></div>'
    +'<div class="pb-cell"><b>'+esc(e.channel)+'</b><span>'+esc(pbStage[e.stage]||e.stage)+(e.height?' · '+esc(pbQuality(e)):'')+'</span></div>'
-   +'<div class="pb-cell"><b class="pb-result">'+esc(e.result)+'</b><div class="pb-meta dim">'+pbDetails(e).map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>'
-   +(variants?'<span class="dim">Qualités proposées · '+esc(variants)+'</span>':'')+'</div></div>';
+   +'<div class="pb-cell"><div class="pb-head">'+(v?'<span class="pb-tag" data-tone="'+v[0]+'">'+esc(v[1])+'</span>':'')+'<b class="pb-result">'+esc(e.result)+'</b>'+(count>1?'<span class="dim">×'+count+'</span>':'')+'</div>'
+   +(summary?'<span class="dim">'+esc(summary)+'</span>':'')+(e.note?'<span>'+esc(e.note)+'</span>':'')
+   +'<details data-pb-open="'+esc(key)+'"'+(pbOpen.has(key)?' open':'')+'><summary class="dim">Détails techniques</summary><div class="pb-meta dim">'+pbDetails(e).map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>'
+   +(variants?'<span class="dim">Qualités proposées · '+esc(variants)+'</span>':'')+'</details></div></div>';
  }).join('');
+ $('#pbList').querySelectorAll('details').forEach(d=>d.ontoggle=()=>d.open?pbOpen.add(d.dataset.pbOpen):pbOpen.delete(d.dataset.pbOpen));
 }
 async function loadPlayback(){
  const req=++pbRequest,q=new URLSearchParams({search:$('#pbSearch').value,height:$('#pbHeight').value,issues:$('#pbIssues').value});
