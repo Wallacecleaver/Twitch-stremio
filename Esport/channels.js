@@ -30,5 +30,10 @@ const LOL = [
 LOL.forEach(c => { c.game = 'lol'; });
 // Fortnite (FNCS, championnat du monde, EWC) : la chaîne officielle ; les co-streamers se trouvent par le titre ou s'ajoutent dans le dashboard.
 const FN = [{ login: 'fortnite', label: 'Fortnite', lang: 'EN', role: 'Officiel', game: 'fn' }];
-module.exports = [...VAL, ...LOL, ...FN];
-module.exports.VAL = VAL; module.exports.LOL = LOL; module.exports.FN = FN;
+const RL = [
+  { login: 'rocketleague', label: 'Rocket League', lang: 'EN', role: 'Officiel' },
+  { login: 'rlesports', label: 'Rocket League Esports', lang: 'EN', role: 'Officiel' },
+  { login: 'rocketbaguette', label: 'Rocket Baguette', lang: 'FR', role: 'Officiel' },
+  { login: 'itachi', label: 'itachi', lang: 'FR', role: 'Co-stream' },
+].map(c => ({ ...c, game: 'rl' }));
+module.exports = [...VAL, ...LOL, ...FN, ...RL];

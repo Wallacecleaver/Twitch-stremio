@@ -3,7 +3,7 @@ function makeEsportConfig(settings, escapeHtml) {
   const label = 'Esport';
 
   function render(profile) {
-    const header = '<h1>Esport</h1><p class="sub">Suis les matchs de Valorant, League of Legends et Fortnite. Les directs Twitch utilisent les réglages vidéo de ton profil.</p>';
+    const header = '<h1>Esport</h1><p class="sub">Choisis les compétitions à suivre dans Stremio. Les directs Twitch utilisent les réglages vidéo de ton profil.</p>';
     if (!enabled) return header + '<p class="note">L’administrateur doit activer Esport sur ce serveur.</p>';
     if (!competitions.length) return header + '<p class="note">Aucune compétition Esport n’est proposée sur ce serveur.</p>';
 

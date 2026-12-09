@@ -22,10 +22,11 @@ function loadEsport({$,api,esc,toast}){
  };
  const select=(key,choices,value)=>'<select data-key="'+key+'" aria-label="'+esc(key)+'">'+choices.map(([id,label])=>'<option value="'+esc(id)+'"'+(id===value?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>';
  const input=(key,title,val,max,extra='')=>'<input data-key="'+key+'" aria-label="'+title+'" placeholder="'+title+'" maxlength="'+max+'" value="'+esc(val||'')+'" '+extra+'>';
+ const games=[['rl','Rocket League'],['val','Valorant'],['lol','League of Legends'],['fn','Fortnite']];
  const makeChannel=(c={})=>{
   const row=document.createElement('div');
   row.className='es-row';
-  row.innerHTML=select('game',[['val','Valorant'],['lol','League of Legends'],['fn','Fortnite']],c.game||'val')
+  row.innerHTML=select('game',games,c.game||'rl')
    +input('login','Pseudo Twitch',c.login,25,'required pattern="[a-zA-Z0-9_]{3,25}"')
    +input('label','Nom affiché',c.label,30)
    +select('lang',[['FR','FR'],['EN','EN']],c.lang||'FR')
@@ -34,8 +35,21 @@ function loadEsport({$,api,esc,toast}){
   row.querySelector('button').onclick=()=>row.remove();
   return row;
  };
- const channels=$('#es-admin-channels'), comps=$('#es-admin-comps');
+ const channels=$('#es-admin-channels'), comps=$('#es-admin-comps'), selection=$('#es-selection');
  let competitions=[];
+ const competitionFields=()=>[...comps.querySelectorAll('[data-id]')];
+ const showSelection=()=>{
+  const total=comps.querySelectorAll('[data-key="on"]:checked').length;
+  selection.textContent=total===1?'1 compétition active':total+' compétitions actives';
+ };
+ function selectGame(game){
+  for(const field of competitionFields())field.querySelector('[data-key="on"]').checked=field.dataset.game===game;
+  showSelection();
+  status.textContent='Enregistre pour appliquer la sélection.';
+ }
+ $('#es-only-rl').onclick=()=>selectGame('rl');
+ $('#es-no-competitions').onclick=()=>selectGame(null);
+ comps.addEventListener('change',e=>{if(e.target.dataset.key==='on')showSelection()});
  function render(r){
   const s=r.settings;
   competitions=r.competitions;
@@ -43,11 +57,15 @@ function loadEsport({$,api,esc,toast}){
   $('#es-admin-year').value=s.startYear;
   form.querySelectorAll('[data-es-feature]').forEach(el=>{el.checked=s.feat[el.dataset.esFeature]});
   for(const key of ['live','team','replays'])$('#es-cat-'+key).value=s.catNames[key]||'';
-  comps.innerHTML=competitions.map(c=>{
-   const m=s.compMeta[c.id]||{};
-   return '<div class="es-row" data-id="'+esc(c.id)+'"><label><input data-key="on" type="checkbox"'+(s.comps.includes(c.id)?' checked':'')+'> '+esc(c.name)+'</label>'
-    +input('name','Nom du catalogue',m.name,40)+input('desc','Description',m.desc,200)+input('logo','URL du logo HTTPS',m.logo,300,'type="url"')+'</div>';
+  comps.innerHTML=games.map(([game,label])=>{
+   const rows=competitions.filter(c=>(c.game||'val')===game).map(c=>{
+    const m=s.compMeta[c.id]||{};
+    return '<div class="es-row" data-id="'+esc(c.id)+'" data-game="'+game+'"><label><input data-key="on" type="checkbox"'+(s.comps.includes(c.id)?' checked':'')+'> '+esc(c.name)+'</label>'
+     +input('name','Nom du catalogue',m.name,40)+input('desc','Description',m.desc,200)+input('logo','URL du logo HTTPS',m.logo,300,'type="url"')+'</div>';
+   }).join('');
+   return rows?'<fieldset class="es-competition-group"><legend>'+label+'</legend><div class="es-list">'+rows+'</div></fieldset>':'';
   }).join('');
+  showSelection();
   channels.replaceChildren(...r.channels.map(makeChannel));
   events.render(s.fortnite.events,competitions);
   writeJson('#es-admin-casters',s.teamChannels);
@@ -72,7 +90,7 @@ function loadEsport({$,api,esc,toast}){
   if(button)button.disabled=true;
   try{
    const names=Object.fromEntries(['live','team','replays'].map(k=>[k,$('#es-cat-'+k).value]));
-   const rows=[...comps.children].map(row=>({id:row.dataset.id,...values(row)}));
+   const rows=competitionFields().map(row=>({id:row.dataset.id,...values(row)}));
    const patch={
     enabled:$('#es-admin-enabled').checked,
     startYear:Number($('#es-admin-year').value),

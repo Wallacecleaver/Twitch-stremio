@@ -46,11 +46,16 @@ function options(S, profile) {
 function config() {
   const S = site.load();
   const teams = require('./teams');
+  const competitions = prefs.COMPS.filter(c => S.comps.includes(c.id));
+  const games = new Set(competitions.map(c => c.game || 'val'));
+  const defaults = [...(games.has('val') && !S.teams ? teams : []), ...(games.has('lol') ? teams.LEC : []), ...(games.has('rl') ? teams.RL : [])];
+  const custom = S.teams?.filter(t => !t.games.length || t.games.some(g => games.has(g))) || [];
+  const structures = games.has('fn') ? S.fortnite.structures : [];
   return {
     enabled: S.enabled,
     defaults: prefs.DEFAULTS,
-    competitions: prefs.COMPS.filter(c => S.comps.includes(c.id)).map(c => ({ ...c, name: S.compMeta[c.id]?.name || c.name })),
-    teams: [...new Set([...(S.teams || teams).map(t => t.name), ...teams.LEC.map(t => t.name), ...S.fortnite.structures.map(t => t.name)])],
+    competitions: competitions.map(c => ({ ...c, name: S.compMeta[c.id]?.name || c.name })),
+    teams: [...new Set([...custom, ...defaults, ...structures].map(t => t.name))],
   };
 }
 

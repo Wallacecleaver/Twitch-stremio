@@ -30,3 +30,13 @@ const LEC = [
   { code: 'NAVI', name: 'Natus Vincere' },
 ];
 module.exports = VAL; module.exports.LEC = LEC;
+module.exports.RL = [
+  { code: 'KC', name: 'Karmine Corp' },
+  { code: 'M8', name: 'Gentle Mates' },
+  { code: 'VIT', name: 'Vitality' },
+  { code: 'FAL', name: 'Team Falcons' },
+  { code: 'NRG', name: 'NRG' },
+  { code: 'NIP', name: 'Ninjas in Pyjamas' },
+  { code: 'FUR', name: 'Furia' },
+  { code: 'SSG', name: 'Spacestation' },
+];

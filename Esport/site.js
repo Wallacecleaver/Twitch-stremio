@@ -8,7 +8,7 @@ const { parisToMs } = require('./model');
 const DEF = {
   enabled: false,
   feat: { live: true, discover: true, replays: true, posters: true, upcoming: 24, doneMax: 60 },
-  comps: [...prefs.COMP_IDS],          // compétitions proposées à tous
+  comps: prefs.RL_COMPS.map(c => c.id), // sélection initiale des nouveaux serveurs
   extraKeywords: [],                   // mots-clés de ligues en plus (ex. « showmatch »)
   channels: null,                      // liste de chaînes Twitch qui remplace celle par défaut : [{ login, label, lang, role }]
   teamChannels: { KC: [{ login: 'kamet0', label: 'Kameto', lang: 'FR' }] }, // co-streamers par équipe : { CODE: [{ login, label, lang }] }
@@ -39,7 +39,7 @@ function clean(o = {}) {
     c.teamChannels = t;
   } else c.teamChannels = JSON.parse(JSON.stringify(DEF.teamChannels));
   if (Array.isArray(o.channels)) {
-    const ch = o.channels.map(x => ({ login: str(x && x.login, 25).toLowerCase().replace(/^@/, ''), label: str(x && x.label, 30), lang: ['FR', 'EN'].includes(x && x.lang) ? x.lang : 'EN', role: x && x.role === 'Officiel' ? 'Officiel' : 'Co-stream', game: ['lol', 'fn'].includes(x && x.game) ? x.game : 'val', off: !!(x && x.off) })).filter(x => /^[a-z0-9_]{3,25}$/.test(x.login)).slice(0, 40);
+    const ch = o.channels.map(x => ({ login: str(x && x.login, 25).toLowerCase().replace(/^@/, ''), label: str(x && x.label, 30), lang: ['FR', 'EN'].includes(x && x.lang) ? x.lang : 'EN', role: x && x.role === 'Officiel' ? 'Officiel' : 'Co-stream', game: ['lol', 'fn', 'rl'].includes(x && x.game) ? x.game : 'val', off: !!(x && x.off) })).filter(x => /^[a-z0-9_]{3,25}$/.test(x.login)).slice(0, 40);
     if (ch.length) c.channels = ch.map(x => ({ ...x, label: x.label || x.login }));
   }
   { // noms, descriptions et logos des compétitions + noms des catalogues généraux (réglés dans l'onglet Jeux)
@@ -66,14 +66,18 @@ function clean(o = {}) {
     c.fortnite = { logos, suggest: sg, structures: stc, patterns: pat, regions: (Array.isArray(F.regions) ? F.regions : []).map(x => str(x, 8).toUpperCase()).filter(x => /^[A-Z]{2,6}$/.test(x)).slice(0, 10), events: ev, stats: F.stats !== false };
   }
   if (Array.isArray(o.teams)) {
-    const t = o.teams.map(x => ({ code: str(x && x.code, 8), name: str(x && x.name, 40), games: Array.isArray(x && x.games) ? x.games.filter(g => g === 'val' || g === 'lol') : [] })).filter(x => x.name).slice(0, 60);
+    const t = o.teams.map(x => ({ code: str(x && x.code, 8), name: str(x && x.name, 40), games: Array.isArray(x && x.games) ? x.games.filter(g => ['val', 'lol', 'rl'].includes(g)) : [] })).filter(x => x.name).slice(0, 60);
     if (t.length) c.teams = t;
   }
   return c;
 }
-// chaînes surveillées (Valorant + LoL) ; une liste personnalisée sans aucune chaîne LoL reçoit celles par défaut
-const channelsAll = S => { let c = S && S.channels; if (!c) return CHANNELS; if (!c.some(x => x.game === 'lol')) c = c.concat(CHANNELS.LOL); if (!c.some(x => x.game === 'fn')) c = c.concat(CHANNELS.FN); return c; };
-const channelsOf = S => channelsAll(S).filter(c => !c.off);   // sans les chaînes désactivées
+// Ajoute les chaînes d’un nouveau jeu aux listes de chaînes personnalisées existantes.
+const channelsAll = S => {
+  const custom = S?.channels;
+  if (!custom) return CHANNELS;
+  const games = new Set(custom.map(c => c.game));
+  return custom.concat(CHANNELS.filter(c => c.game !== 'val' && !games.has(c.game)));
+};
 const teamChannelsOf = S => (S && S.teamChannels) || DEF.teamChannels;
 
 const KEY = 'esport:settings';
@@ -115,4 +119,4 @@ async function save(patch) {
   return load();
 }
 
-module.exports = { load, save, channelsOf, channelsAll, teamChannelsOf };
+module.exports = { load, save, channelsAll, teamChannelsOf };

@@ -40,7 +40,7 @@ async function fetchBuf(url) {
   let buf = null;
   try {
     const u = new URL(url);
-    const hosts = /(?:^|\.)(?:riotgames\.com|riotcdn\.net|lolesports\.com|valorantesports\.com|leagueoflegends\.com|contentstack\.io|epicgames\.com|osirion\.gg)$/;
+    const hosts = /(?:^|\.)(?:riotgames\.com|riotcdn\.net|lolesports\.com|valorantesports\.com|leagueoflegends\.com|contentstack\.io|epicgames\.com|osirion\.gg|rocketleague\.blast\.tv)$/;
     if (u.protocol !== 'https:' || u.port || u.username || u.password || !hosts.test(u.hostname)) return null;
     const r = await fetch(u, { redirect: 'error', signal: AbortSignal.timeout(4000) });
     if (!r.ok || !r.body || !/^image\//i.test(r.headers.get('content-type') || '')) return null;
@@ -93,8 +93,8 @@ const vsBadge = (cx, cy, s = 1) => '<g transform="translate(' + cx + ' ' + cy + 
 
 // ---------- affiche verticale d'un match (600 × 900) ----------
 // Mise en page épurée : en-tête, équipe A, VS, équipe B, bandeau heure / date / statut.
-const accent = g => (g === 'lol' ? '#c8aa6e' : g === 'fn' ? '#7c8cff' : RED);
-const gameName = g => (g === 'lol' ? 'LEAGUE OF LEGENDS' : g === 'fn' ? 'FORTNITE' : 'VALORANT');
+const accent = g => ({ lol: '#c8aa6e', fn: '#7c8cff', rl: '#4ebdff' }[g] || RED);
+const gameName = g => ({ lol: 'LEAGUE OF LEGENDS', fn: 'FORTNITE', rl: 'ROCKET LEAGUE' }[g] || 'VALORANT');
 
 // ---------- Fortnite : une session de tournoi (pas de « A contre B ») ----------
 const sessionWords = (str, size, maxW) => { const w = String(str).split(' '); if (measure(str, size, { weight: 800 }) <= maxW || w.length < 2) return [str, '']; let best = 1, bd = 1e9; for (let k = 1; k < w.length; k++) { const d = Math.abs(measure(w.slice(0, k).join(' '), size, { weight: 800 }) - measure(w.slice(k).join(' '), size, { weight: 800 })); if (d < bd) { bd = d; best = k; } } return [w.slice(0, best).join(' '), w.slice(best).join(' ')]; };

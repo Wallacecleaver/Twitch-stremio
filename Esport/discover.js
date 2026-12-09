@@ -6,7 +6,7 @@ const UA = 'Esportio/1.0 (https://github.com/Wallacecleaver/esport-stremio; addo
 
 // ---------- 1. annuaire Twitch (jeu VALORANT) ----------
 const dirCache = new Map();
-const DIRNAME = { val: 'VALORANT', lol: 'League of Legends', fn: 'Fortnite' }, WIKI = { val: 'valorant', lol: 'leagueoflegends', fn: 'fortnite' }, GAMERE = { val: /valorant/i, lol: /league of legends/i, fn: /fortnite/i };
+const DIRNAME = { val: 'VALORANT', lol: 'League of Legends', fn: 'Fortnite', rl: 'Rocket League' }, WIKI = { val: 'valorant', lol: 'leagueoflegends', fn: 'fortnite', rl: 'rocketleague' }, GAMERE = { val: /valorant/i, lol: /league of legends/i, fn: /fortnite/i, rl: /^rocket league$/i };
 async function page(lang, after, game, signal) {
   const opts = '{ sort: VIEWER_COUNT' + (lang ? ', broadcasterLanguages: ["' + lang + '"]' : '') + ' }';
   const q = 'query { game(name: ' + JSON.stringify(DIRNAME[game] || DIRNAME.val) + ') { streams(first: 100' + (after ? ', after: ' + JSON.stringify(after) : '') + ', options: ' + opts + ') { edges { cursor node { title viewersCount broadcaster { login displayName broadcastSettings { language } } } } } } }';
@@ -49,7 +49,8 @@ async function liquipediaChannels(eventName, year, game, signal) {
   try {
     const s = await lq({ action: 'query', list: 'search', srsearch: eventName.replace(/\b20\d\d\b/, '') + ' ' + year, srlimit: '6', srnamespace: '0' }, game, signal);
     const titles = ((s.query || {}).search || []).map(x => x.title);
-    const best = titles.find(t => t.includes(String(year)) && (game === 'fn' ? /^(FNCS|Fortnite|Esports World Cup)/i : game === 'lol' ? /^(LEC|LFL|Worlds|World Championship|MSI|Mid-Season|League of Legends)/i : /^(VCT|Esports World Cup|Valorant)/i).test(t)) || titles.find(t => t.includes(String(year))) || titles[0];
+    const preferred = { fn: /^(FNCS|Fortnite|Esports World Cup)/i, lol: /^(LEC|LFL|Worlds|World Championship|MSI|Mid-Season|League of Legends)/i, rl: /^(RLCS|Rocket League|Esports World Cup)/i, val: /^(VCT|Esports World Cup|Valorant)/i };
+    const best = titles.find(t => t.includes(String(year)) && preferred[game].test(t)) || titles.find(t => t.includes(String(year))) || titles[0];
     if (best) {
       const p = await lq({ action: 'parse', page: best, prop: 'text', disablelimitreport: '1' }, game, signal);
       const html = String(((p.parse || {}).text || {})['*'] || '');

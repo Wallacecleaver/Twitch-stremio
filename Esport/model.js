@@ -38,7 +38,7 @@ function hasTeam(match, favs) {
   if (match.solo) return false;
   if (!favs || !favs.length) return false;
   const set = new Set(favs.map(norm));
-  return match.teams.some(t => set.has(norm(t.code)) || set.has(norm(t.name)));
+  return match.teams.some(t => [t.code, t.name, ...(t.aliases || [])].some(value => set.has(norm(value))));
 }
 
 const fmt = (ms, o) => new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, ...o }).format(new Date(ms));

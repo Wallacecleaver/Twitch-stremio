@@ -4,8 +4,10 @@ const val = require('./valorant');
 const tw = require('./twitch');
 const disc = require('./discover');
 const fn = require('./fortnite');
+const rl = require('./rocketleague');
 const M = require('./model');
 const siteLib = require('./site');
+const { RL_COMPS } = require('./prefs');
 
 // Une lecture partagée par jeu. Un échec conserve la dernière réponse de ce jeu.
 let schedules = new WeakMap();
@@ -40,9 +42,13 @@ async function load(S, { force = false, comps = S.comps } = {}) {
   const results = (await Promise.all(Object.keys(GAMES).map(game => {
     const ids = S.comps.filter(id => (COMPS[id].game || 'val') === game);
     if (!ids.some(id => comps.includes(id))) return null;
-    const read = game === 'fn'
-      ? () => fn.matches({ comps: ids, startYear: S.startYear, force, F: { ...S.fortnite, logos: { ...S.fortnite.logos, ...Object.fromEntries(ids.filter(id => S.compMeta[id]?.logo).map(id => [id, S.compMeta[id].logo])) } } })
-      : () => val.matches({ comps: ids, extra: S.extraKeywords, startYear: S.startYear, force });
+    const args = { comps: ids, startYear: S.startYear, force };
+    const read = () => {
+      if (game === 'rl') return rl.matches(args);
+      if (game !== 'fn') return val.matches({ ...args, extra: S.extraKeywords });
+      const logos = { ...S.fortnite.logos, ...Object.fromEntries(ids.filter(id => S.compMeta[id]?.logo).map(id => [id, S.compMeta[id].logo])) };
+      return fn.matches({ ...args, F: { ...S.fortnite, logos } });
+    };
     return cachedSchedule(S, game, read, force);
   }))).filter(Boolean);
   const now = Date.now();
@@ -97,12 +103,15 @@ function matchMeta(m, cfg, S, origin) {
     id: M.key(m), type: 'movie', name: m.solo ? m.event.name + ' · ' + m.teams[0].name : star(m, cfg) + M.shortOf(a) + ' vs ' + M.shortOf(b), posterShape: P ? 'poster' : 'square',
     poster: P ? img(origin, 'poster', m, cfg) : a.logo || b.logo || undefined, background: P ? img(origin, 'bg', m, cfg) : undefined,
     description: describe(m, cfg), releaseInfo: m.state === 'live' ? '🔴 En direct' : m.state === 'unknown' ? 'Statut non confirmé' : M.fmtDate(m.startTime), genres: [m.event.name, m.stage, gameOf(m).name].filter(Boolean), released: new Date(m.startTime).toISOString(),
+    ...(m.sourceUrl && { links: [{ name: 'Voir le tournoi sur BLAST', category: 'Rocket League', url: m.sourceUrl }] }),
   };
 }
 
 // ---------- manifeste ----------
 const COMPS = { intl: { name: '🌍 Masters & Champions', label: 'Masters & Champions' }, emea: { name: '🇪🇺 VCT EMEA', label: 'VCT EMEA' }, ewc: { name: '🏆 Esports World Cup', label: 'Esports World Cup' }, gc: { name: '💜 Game Changers', label: 'Game Changers' }, lolw: { name: '🌍 Worlds & MSI (LoL)', label: 'Worlds & MSI', game: 'lol' }, lec: { name: '🇪🇺 LEC (LoL)', label: 'LEC', game: 'lol' }, lfl: { name: '🇫🇷 LFL (LoL)', label: 'LFL', game: 'lol' }, lolewc: { name: '🏆 Esports World Cup (LoL)', label: 'EWC (LoL)', game: 'lol' }, fnmajor: { name: '🎯 FNCS Majors et Solo (Fortnite)', label: 'FNCS Majors et Solo', game: 'fn' }, fnworld: { name: '🌍 Championnat du monde (Fortnite)', label: 'Global Championship', game: 'fn' }, fnewc: { name: '🏆 Esports World Cup (Fortnite)', label: 'EWC (Fortnite)', game: 'fn' } };
+for (const comp of RL_COMPS) COMPS[comp.id] = comp;
 const GAMES = {
+  rl: { name: 'Rocket League', host: 'https://rocketleague.blast.tv/tournaments', re: /^rocket league$/i },
   val: { name: 'Valorant', host: 'https://valorantesports.com/fr-FR/', re: /valorant/i },
   lol: { name: 'League of Legends', host: 'https://lolesports.com/fr-FR', re: /league of legends/i },
   fn: { name: 'Fortnite', host: 'https://www.fortnite.com/competitive', re: /fortnite/i },
@@ -189,6 +198,9 @@ async function eventByKey(S, cfg, key) { const data = await load(S, { comps: cfg
 // ---------- sources ----------
 const up = s => String(s || '').toUpperCase();
 const TOPICS = {
+  rlopen: /\b(rlcs|regional open|lcq)\b/, rlmajor: /\b(?:rlcs|rocket league)\b.*\bmajor\b|\bmajor\b.*\b(?:rlcs|rocket league)\b/,
+  rlworld: /\b(worlds|world championship|championnat du monde)\b/, rlclub: /\b(club championship|club kick off|rlcs club)\b/,
+  rlewc: /\b(ewc|esports world cup)\b/,
   intl: /\b(masters|valorant champions|vct champions)\b/, emea: /\bvct emea\b/, gc: /\b(game changers|vct gc)\b/,
   ewc: /\b(ewc|esports world cup)\b/, lolw: /\b(worlds|msi|first stand|championnat du monde)\b/,
   lec: /\blec\b/, lfl: /\b(lfl|ligue francaise)\b/, lolewc: /\b(ewc|esports world cup)\b/,
@@ -201,7 +213,7 @@ function matchingTitles(match, onlyMatch) {
   const normalized = value => M.slug(value).replace(/-/g, ' ');
   const event = normalized(match.event.name).replace(/\b20\d\d\b/g, '').replace(/\s+/g, ' ').trim();
   const major = /\bmajor (\d{1,2})\b/.exec(event)?.[1];
-  const teamHits = title => teams.filter(t => [t.code, t.name].some(value => {
+  const teamHits = title => teams.filter(t => [t.code, t.name, ...(t.aliases || [])].some(value => {
     const word = normalized(value);
     return word.length >= 2 && (' ' + title + ' ').includes(' ' + word + ' ');
   })).length;
@@ -226,7 +238,11 @@ function matchingTitles(match, onlyMatch) {
 
 // chaînes surveillées + co-streamers des équipes qui jouent ce match
 function channelsFor(m, S, cfg) {
-  const base = siteLib.channelsOf(S).filter(c => (c.game || 'val') === (m.game || 'val')).map(c => ({ ...c })), tc = siteLib.teamChannelsOf(S), by = new Map(base.map(c => [c.login, c]));
+  const game = m.game || 'val';
+  const configured = siteLib.channelsAll(S).filter(c => (c.game || 'val') === game);
+  const blocked = new Set(configured.filter(c => c.off).map(c => c.login));
+  const by = new Map(configured.filter(c => !c.off).map(c => [c.login, { ...c }]));
+  const tc = siteLib.teamChannelsOf(S);
   for (const t of M.teamsOf(m)) for (const c of tc[up(t.code)] || []) {
     const cur = by.get(c.login) || { login: c.login, label: c.label, lang: c.lang, role: 'Co-stream' };
     cur.team = up(t.code); cur.label = c.label || cur.label; by.set(c.login, cur);
@@ -240,7 +256,7 @@ function channelsFor(m, S, cfg) {
     const mine = (cfg?.teams || []).map(M.norm);
     for (const x of S.fortnite.structures) if (mine.includes(M.norm(x.name))) for (const c of x.channels || []) { const cur = by.get(c.login) || { login: c.login, label: c.label, lang: c.lang, role: 'Co-stream', game: 'fn' }; cur.player = true; cur.struct = x.name; by.set(c.login, cur); }
   }
-  return [...by.values()];
+  return [...by.values()].filter(c => !blocked.has(c.login));
 }
 const dur = parts => { let t = 0; for (const p of parts) { if (p.e == null) return 0; t += p.e - p.s; } return t; };
 const fmtDur = s => { const h = Math.floor(s / 3600), mn = Math.round((s % 3600) / 60); return h ? h + ' h ' + String(mn).padStart(2, '0') : mn + ' min'; };
@@ -248,12 +264,13 @@ async function liveSources(m, cfg, S, playbackUrl, onlyMatch) {
   const chans = channelsFor(m, S, cfg), favs = cfg.teams.map(M.norm);
   const lang = cfg.lang === 'all' ? 'FR' : cfg.lang;
   const teams = M.teamsOf(m).filter(t => t.code && t.code !== 'TBD');
-  const favoriteCodes = new Set(teams.filter(t => favs.includes(M.norm(t.name)) || favs.includes(M.norm(t.code))).map(t => up(t.code)));
+  const favoriteCodes = new Set(teams.filter(t => [t.name, t.code, ...(t.aliases || [])].some(name => favs.includes(M.norm(name)))).map(t => up(t.code)));
   const G = gameOf(m), about = matchingTitles(m, onlyMatch);
   const known = chans.map(c => c.login);
+  const disabled = siteLib.channelsAll(S).filter(c => c.game === (m.game || 'val') && c.off).map(c => c.login);
   const [st, found] = await Promise.all([
     tw.liveStatus(known, AbortSignal.timeout(4500)).catch(() => ({})),
-    S.feat.discover ? disc.discover(m, about, known).catch(() => []) : [],
+    S.feat.discover ? disc.discover(m, about, known.concat(disabled)).catch(() => []) : [],
   ]);
   const live = chans.filter(c => st[c.login]?.live && G.re.test(st[c.login].game || '') && about(st[c.login].title, { official: c.role === 'Officiel', eventChannel: c.eventChannel }))
     .map(c => ({ ...c, ...st[c.login], label: c.label, lang: c.lang, role: c.role, team: c.team, trusted: c.trusted, player: c.player, fav: !!c.player || favoriteCodes.has(c.team) }))
@@ -270,6 +287,7 @@ async function liveSources(m, cfg, S, playbackUrl, onlyMatch) {
 // Rediffusions : vidéos officielles de chaque manche (API valorantesports.com), sinon archives des chaînes qui ont diffusé le match.
 const repCache = new Map();
 async function replaysOf(m, S) {
+  if (m.game === 'rl') return rl.replays(m);
   const c = repCache.get(m.raw);
   if (c && c.exp > Date.now()) return c.v;
   let out = [];
@@ -287,13 +305,14 @@ const mapsLabel = (games, total) => !games || !games.length || (total === 1 && g
 function replaySources(cfg, reps, replayUrl) {
   const lang = cfg.lang === 'all' ? 'FR' : cfg.lang;
   // FR et EN uniquement (les autres langues seulement s'il n'y a rien d'autre)
-  let list = reps.filter(r => r.lang === 'FR' || r.lang === 'EN'); if (!list.length) list = reps;
+  let list = reps.filter(r => !r.lang || r.lang === 'FR' || r.lang === 'EN'); if (!list.length) list = reps;
   list = list.filter(r => cfg.lang === 'all' || r.lang === cfg.lang || r.src === 'officiel' || !list.some(x => x.lang === cfg.lang)).sort((a, b) => (a.lang === lang ? 0 : 1) - (b.lang === lang ? 0 : 1) || (a.src === 'officiel' ? 0 : 1) - (b.src === 'officiel' ? 0 : 1));
   const out = [];
   for (const r of list) {
     const flag = FLAG[r.lang] || '🌐';
-    if (r.parts.length) { const d = dur(r.parts); out.push({ name: '📼 REPLAY\n' + r.lang, title: [flag + ' ' + r.label, '🎞 Match complet' + (d ? ' · ' + fmtDur(d) : ''), r.src === 'officiel' ? '✅ Source officielle' : '📺 Archive' + (r.team ? ' · ' + r.team : '')].join('\n'), url: replayUrl(r.parts) }); }
-    (r.yt || []).forEach(y => out.push({ name: '▶️ YOUTUBE\n' + r.lang, title: [flag + ' ' + r.label, mapsLabel(y.games, r.yt.length), '✅ Source officielle'].join('\n'), ytId: y.id }));
+    if (r.parts.length) { const d = dur(r.parts); out.push({ name: '📼 REPLAY\n' + (r.lang || 'Twitch'), title: [flag + ' ' + r.label, (r.offsetOnly ? 'À partir du match' : '🎞 Match complet') + (d ? ' · ' + fmtDur(d) : ''), r.src === 'officiel' ? '✅ Source officielle' : '📺 Archive' + (r.team ? ' · ' + r.team : '')].join('\n'), url: replayUrl(r.parts) }); }
+    (r.yt || []).forEach(y => out.push({ name: '▶️ YOUTUBE' + (r.lang ? '\n' + r.lang : ''), title: [flag + ' ' + r.label, mapsLabel(y.games, r.yt.length), '✅ Source officielle'].join('\n'), ytId: y.id }));
+    if (r.externalUrl) out.push({ name: '▶️ YOUTUBE', title: r.label, externalUrl: r.externalUrl });
   }
   return out.slice(0, 8);
 }
@@ -308,15 +327,16 @@ async function streams(id, S, cfg, { playbackUrl, replayUrl }) {
     const onlyMatch = !data.matches.some(other => other.raw !== m.raw && other.comp === m.comp
       && (other.state === 'live' || (m.state !== 'live' && near(other))));
     out.push(...await liveSources(m, cfg, S, playbackUrl, onlyMatch));
+    if (m.state === 'live' && m.feed?.youtube) out.push({ name: '▶️ YOUTUBE', title: 'Direct du match', ytId: m.feed.youtube });
   }
   if (S.feat.replays && m.state === 'done') out.push(...replaySources(cfg, await replaysOf(m, S), replayUrl));
   if (!out.length) {
-    if (m.state === 'done') out.push({ name: '📼 BIENTÔT\nRediffusion', title: ['Pas encore publiée.', 'Elle apparaît ici dès que', 'la vidéo est en ligne.'].join('\n'), externalUrl: gameOf(m).host });
+    if (m.state === 'done') out.push({ name: '📼 BIENTÔT\nRediffusion', title: ['Pas encore publiée.', 'Elle apparaît ici dès que', 'la vidéo est en ligne.'].join('\n'), externalUrl: m.sourceUrl || gameOf(m).host });
     else if (m.state === 'live' || m.state === 'unknown' || m.startTime < now) {
-      out.push({ name: 'Direct indisponible', title: 'Aucun direct confirmé pour ce match. Consulte le calendrier officiel.', externalUrl: gameOf(m).host });
+      out.push({ name: 'Direct indisponible', title: 'Aucun direct confirmé pour ce match. Consulte le calendrier officiel.', externalUrl: m.sourceUrl || gameOf(m).host });
     } else {
       const plan = channelsFor(m, S).filter(c => c.team).map(c => c.label);
-      out.push({ name: '⏳ À VENIR\n' + M.fmtHour(m.startTime), title: ['Début ' + M.fmtDate(m.startTime), 'Les lives Twitch arrivent', 'ici au début du match.', plan.length ? '📡 Co-stream : ' + plan.slice(0, 3).join(', ') : ''].filter(Boolean).join('\n'), externalUrl: gameOf(m).host });
+      out.push({ name: '⏳ À VENIR\n' + M.fmtHour(m.startTime), title: ['Début ' + M.fmtDate(m.startTime), 'Les lives Twitch arrivent', 'ici au début du match.', plan.length ? '📡 Co-stream : ' + plan.slice(0, 3).join(', ') : ''].filter(Boolean).join('\n'), externalUrl: m.sourceUrl || gameOf(m).host });
     }
   }
   return out;

@@ -1,5 +1,12 @@
 'use strict';
 // Réglages Esport conservés dans le profil TwitchIO.
+const RL_COMPS = [
+  { id: 'rlopen', name: 'RLCS · Opens et qualifications', label: 'RLCS Opens', desc: 'Opens régionaux et qualifications de dernière chance' },
+  { id: 'rlmajor', name: 'RLCS · Majors', label: 'RLCS Majors', desc: 'Majors internationaux de Rocket League' },
+  { id: 'rlworld', name: 'RLCS · Championnat du monde', label: 'RLCS Worlds', desc: 'Championnat du monde de Rocket League' },
+  { id: 'rlclub', name: 'RLCS · Club Championship', label: 'RLCS Club Championship', desc: 'Kick-Off, championnat des clubs et qualifications' },
+  { id: 'rlewc', name: 'Rocket League · Esports World Cup', label: 'EWC (Rocket League)', desc: 'Esports World Cup et qualifications Rocket League' },
+].map(comp => ({ ...comp, game: 'rl' }));
 const COMPS = [
   { id: 'emea', name: 'VCT EMEA', desc: 'Le championnat européen (Europe, Moyen-Orient, Afrique)' },
   { id: 'intl', name: 'VCT international', desc: 'Masters et Champions (le championnat du monde)' },
@@ -12,6 +19,7 @@ const COMPS = [
   { id: 'lolewc', name: 'Esports World Cup (LoL)', desc: 'League of Legends : le tournoi de l\'EWC (affiché seulement s\'il est publié sur lolesports.com)', game: 'lol' },
   { id: 'lec', name: 'LEC (LoL)', desc: 'League of Legends : le championnat européen (LEC), avec ses splits', game: 'lol' },
   { id: 'lfl', name: 'LFL (LoL)', desc: 'League of Legends · La Ligue Française et ses splits', game: 'lol' },
+  ...RL_COMPS,
 ];
 const COMP_IDS = COMPS.map(c => c.id);
 const LANGS = ['FR', 'EN', 'all'];
@@ -29,4 +37,4 @@ function normalize(o) {
   };
 }
 
-module.exports = { COMPS, COMP_IDS, DEFAULTS, normalize };
+module.exports = { COMPS, COMP_IDS, RL_COMPS, DEFAULTS, normalize };

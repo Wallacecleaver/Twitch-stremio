@@ -32,7 +32,7 @@ Un addon auto-hébergé avec catalogues de lives, rediffusions, modes anti-pub, 
 | 🖥️ **Mode ordinateur** | Réglages pour Stremio PC et Nuvio (lecteurs mpv/ffmpeg), dont une seule piste audio. |
 | ☁️ **Vidéo hors de ton serveur** | Un Worker Cloudflare télécharge les morceaux vidéo à ta place. |
 | 🛠️ **Dashboard** | Statistiques, journal, santé des relais, utilisateurs, clés d'accès, suivi Cloudflare. |
-| [**Esport**](Esport/README.md) | Calendriers de Valorant, League of Legends et Fortnite, co-streams Twitch et rediffusions Twitch ou YouTube. |
+| [**Esport**](Esport/README.md) | Calendriers de compétitions, directs Twitch et rediffusions Twitch ou YouTube. |
 | 🎁 **En bonus** | Une page d'[alertes de live](#-bonus--alertes-de-live) (navigateur et Telegram) et un chat Twitch expérimental. |
 
 ## 🏗️ Architecture

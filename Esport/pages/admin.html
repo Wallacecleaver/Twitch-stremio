@@ -14,6 +14,8 @@
  #p-esport button:disabled{opacity:.55}
  #p-esport form+form{margin-top:16px}
  #p-esport .es-event,#p-esport .es-session{border:1px solid var(--b);border-radius:8px;padding:12px}
+ #p-esport .es-competition-group{min-width:0;border:1px solid var(--b);border-radius:8px;padding:0 12px}
+ #p-esport .es-competition-group legend{padding:0 5px}
  #p-esport .es-event>summary,#p-esport .es-session>.es-fields{margin-bottom:8px}
  #p-esport .es-health{list-style:none;padding:0}
  #p-esport .es-health li{padding:10px 0;border-bottom:1px solid var(--b)}
@@ -40,6 +42,11 @@
      <label>Catalogue des rediffusions <input id="es-cat-replays" maxlength="40"></label>
     </div>
     <h3>Compétitions</h3>
+    <div class="es-row">
+     <button class="btn" type="button" id="es-only-rl">Rocket League uniquement</button>
+     <button class="btn" type="button" id="es-no-competitions">Tout décocher</button>
+     <span id="es-selection" class="dim" role="status"></span>
+    </div>
     <div id="es-admin-comps" class="es-list"></div>
     <details>
      <summary>Chaînes Twitch</summary>
