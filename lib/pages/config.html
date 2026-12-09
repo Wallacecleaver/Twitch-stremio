@@ -510,6 +510,18 @@ const annHash=a=>{let h=0;for(const c of (a.type+'|'+a.title+'|'+a.text))h=(h*31
 })();
 /* ===== Patch notes : ajoute une entrée EN HAUT de la liste à chaque mise à jour ===== */
 const PATCHNOTES=[
+ {id:'2026-12-09',date:'22 novembre – 9 décembre 2026',title:'Anti-pub revu et 1440p',groups:[
+  ['Anti-pub',[
+   '**Deux réglages séparés** : un mode pour les lives jusqu\'à 1080p, un autre pour les lives 1440p / 4K.',
+   '**Pub pendant un live** : l\'addon passe sur un flux de secours sans pub quand il en trouve un compatible, puis revient au direct.',
+   '**Pub au lancement en 1440p** : secours en 1440p si possible, sinon lecture en 1080p ou moins (relance le live pour revenir en 1440p).',
+   '**Mode « Adblock VOD en direct »** : lit la rediffusion du live, avec environ 30 secondes de retard, quand elle est accessible.',
+   'Détection des pubs élargie. Selon la chaîne et le moment, **une pub peut encore passer**.']],
+  ['Qualité et rediffusions',[
+   '**1440p et 4K** quand Twitch les propose et que ton appareil les lit (compte Twitch lié conseillé, option HEVC / AV1 à activer).',
+   '**Rediffusions** : les qualités HEVC / AV1 sont maintenant demandées à Twitch.',
+   '**Chat des rediffs** en sous-titres, et son coupé retrouvé quand l\'original est encore en ligne.',
+   '**Chaînes similaires** proposées sur la fiche d\'une chaîne.']]]},
  {id:'2026-11-21',date:'13 – 21 novembre 2026',title:'TwitchIO Alertes : comptes, Telegram et calendrier',groups:[
   ['Nouveautés',[
    '**Page Alertes refaite** : vignettes des lives, onglet des lives populaires (triés par spectateurs), fiche streamer avec son calendrier, partage, ajout à l\'agenda et filtre « en live ».',

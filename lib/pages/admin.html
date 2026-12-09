@@ -28,6 +28,7 @@ svg{fill:currentColor}
 @media(max-width:620px){.ht{padding:11px 14px;gap:8px}.logo{gap:8px;min-width:0}.logo b{font-size:1rem;white-space:nowrap}.logo>img{width:28px;height:28px}.up{display:none}.hb{padding:9px 11px}.hb span{display:none}.tabs{padding:0 10px}}
 .tabs{max-width:1400px;margin:0 auto;padding:0 24px;display:flex;gap:2px;overflow-x:auto}
 .tab{font:inherit;font-size:.88rem;font-weight:500;color:var(--t2);background:none;border:0;border-bottom:2px solid transparent;padding:11px 14px;cursor:pointer;display:flex;align-items:center;gap:8px;white-space:nowrap;transition:.15s}.tab svg{width:17px;height:17px;opacity:.8}.tab:hover{color:var(--t)}.tab.on{color:var(--t);border-color:var(--a)}.tab.on svg{color:var(--a);opacity:1}
+.subtabs{max-width:1400px;margin:0 auto;padding:8px 24px;display:flex;gap:6px;overflow-x:auto;border-top:1px solid var(--bs)}.subtabs[hidden]{display:none}.subtab{font:inherit;font-size:.82rem;font-weight:500;color:var(--t2);background:none;border:1px solid transparent;border-radius:99px;padding:5px 14px;cursor:pointer;white-space:nowrap}.subtab:hover{color:var(--t)}.subtab.on{color:#fff;background:var(--as);border-color:var(--a)}@media(max-width:620px){.subtabs{padding:7px 10px}}
 .tab .c{font-size:.7rem;background:var(--kos);color:#fca5a5;border-radius:99px;padding:0 7px;line-height:1.5}
 main{max-width:1400px;margin:0 auto;padding:24px}
 .page{display:none;animation:f .2s}.page.on{display:block}@keyframes f{from{opacity:0;transform:translateY(4px)}}
@@ -146,6 +147,7 @@ pre{background:var(--bg2);border:1px solid var(--bs);border-radius:var(--r);padd
   <div class="ha"><a class="hb" href="/config" target="_blank" rel="noopener" aria-label="Ouvrir la page /config des utilisateurs" title="Ouvrir la page /config que voient tes amis"><svg viewBox="0 0 24 24"><path d="M14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7zM5 5h6V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6h-2v6H5V5z"/></svg><span>Voir /config</span></a><a class="hb d" href="/admin/logout" aria-label="Déconnexion" title="Déconnexion"><svg viewBox="0 0 24 24"><path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"/></svg><span>Déconnexion</span></a></div>
  </div>
  <nav class="tabs" id="tabs"></nav>
+ <nav class="subtabs" id="subtabs" aria-label="Sous-sections" hidden></nav>
 </header>
 <main>
 <div id="ban"></div>
@@ -184,7 +186,7 @@ pre{background:var(--bg2);border:1px solid var(--bs);border-radius:var(--r);padd
 </div>
 
 <div class="page" id="p-pub">
- <div class="hero"><div><h1>Pub</h1><p>Le serveur suit quelques chaînes en direct comme un lecteur, et t'alerte ici dès qu'une pub arrive dans le flux donné aux utilisateurs.</p></div></div>
+ <div class="hero"><div><h1>Veille pub</h1><p>Le serveur suit quelques chaînes en direct comme un lecteur, et t'alerte ici dès qu'une pub arrive dans le flux donné aux utilisateurs.</p></div></div>
  <div class="sec" id="adBanner" hidden><div class="sb" style="border-left:3px solid var(--ko)"><b style="color:#fca5a5">Pub en cours dans le flux servi</b><div class="dim" id="adBannerT" style="margin-top:4px"></div></div></div>
  <div class="sec"><div class="sh"><div class="stt"><svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.5.5 0 0 0-.48-.41h-3.84a.5.5 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.5.5 0 0 0-.59.22L2.74 8.87a.5.5 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>Veille<span class="pill" id="adState"></span></div></div>
   <div class="sb">
@@ -217,6 +219,7 @@ pre{background:var(--bg2);border:1px solid var(--bs);border-radius:var(--r);padd
 </div>
 
 <div class="page" id="p-logs">
+ <div class="hero"><div><h1>Journal d'activité</h1><p>Lectures, installations, configurations et erreurs du serveur. Pour le détail d'un flux, ouvre « Lectures ».</p></div></div>
  <div class="sec"><div class="sh">
   <div class="stt"><svg viewBox="0 0 24 24"><path d="M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-6 10H6v-2h8v2zm4-4H6v-2h12v2z"/></svg>Journal<span class="cnt" id="logN">0</span></div>
   <div class="ctl">
@@ -231,7 +234,7 @@ pre{background:var(--bg2);border:1px solid var(--bs);border-radius:var(--r);padd
 </div>
 
 <div class="page" id="p-playback">
- <div class="hero"><div><h1>Logs lecture</h1><p>Retrouve une lecture par chaîne ou par identifiant. Le journal couvre les requêtes vues par l’addon. Les erreurs internes de Stremio et les segments livrés directement par Twitch ou Cloudflare restent côté lecteur.</p></div></div>
+ <div class="hero"><div><h1>Logs de lecture</h1><p>Retrouve une lecture par chaîne ou par identifiant. Le journal couvre les requêtes vues par l’addon. Les erreurs internes de Stremio et les segments livrés directement par Twitch ou Cloudflare restent côté lecteur.</p></div></div>
  <div class="sec"><div class="sh"><div class="stt">Événements de lecture <span class="cnt" id="pbCount">0</span></div>
   <div class="ctl">
    <div class="f"><label for="pbSearch">Chaîne ou identifiant</label><input id="pbSearch" type="search" placeholder="ex. kamet0" maxlength="40" autocomplete="off" spellcheck="false"></div>
@@ -425,9 +428,19 @@ pre{background:var(--bg2);border:1px solid var(--bs);border-radius:var(--r);padd
 /*{{ANNJS}}*/
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const IC={pub:'M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z',alerts:'M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 0 0-5-5.92V4a1 1 0 0 0-2 0v1.08A6 6 0 0 0 6 11v5l-2 2v1h16v-1z',seg:'M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z',dash:'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z',users:'M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z',relays:'M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z',logs:'M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-6 10H6v-2h8v2zm4-4H6v-2h12v2z',acct:'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',diag:'M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.99 5.99 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM10 17l-3.5-3.5 1.41-1.41L10 14.17l4.59-4.59L16 11l-6 6z',site:'M3 5h18v14H3V5zm2 2v10h14V7H5zm2 2h6v2H7V9zm0 4h10v2H7v-2z',set:'M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.5.5 0 0 0-.48-.41h-3.84a.5.5 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.5.5 0 0 0-.59.22L2.74 8.87a.5.5 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z'};
-const TABS=[['dash','Dashboard'],['users','Utilisateurs'],['logs','Journal'],['relays','Relais'],['pub','Pub'],['seg','Vidéo'],['diag','Diagnostic'],['alerts','Alertes'],['site','Page config'],['set','Paramètres'],['playback','Logs lecture']];
-$('#tabs').innerHTML=TABS.map(([k,l])=>'<button class="tab" data-k="'+k+'"><svg viewBox="0 0 24 24"><path d="'+(IC[k]||IC.logs)+'"/></svg>'+l+(k==='logs'?'<span class="c" id="errN" hidden></span>':k==='pub'?'<span class="c" id="adN" hidden></span>':'')+'</button>').join('');
-let S=null,paused=false,timer=null,cur='dash';try{cur=localStorage.admtab||'dash'}catch{}if(cur==='acct')cur='diag';if(!TABS.some(t=>t[0]===cur))cur='dash';
+const TABS=['dash','users','logs','playback','pub','relays','seg','diag','alerts','site','set'];
+// Familles du menu : [clé, libellé, [pages]]. Une famille à plusieurs pages affiche des sous-onglets.
+const GROUPS=[['dash','Dashboard',['dash']],['users','Utilisateurs',['users']],['logs','Journaux',['logs','playback']],['pub','Anti-pub',['pub','relays']],['seg','Vidéo',['seg','diag']],['alerts','Alertes',['alerts']],['site','Page config',['site']],['set','Paramètres',['set']]];
+const SUB={logs:'Activité',playback:'Lectures',pub:'Veille pub',relays:'Relais',seg:'Cloudflare',diag:'Diagnostic'},lastSub={};
+const groupOf=k=>GROUPS.find(g=>g[2].includes(k));
+$('#tabs').innerHTML=GROUPS.map(([g,l])=>'<button class="tab" data-g="'+g+'"><svg viewBox="0 0 24 24"><path d="'+(IC[g]||IC.logs)+'"/></svg>'+l+(g==='logs'?'<span class="c" id="errN" hidden></span>':g==='pub'?'<span class="c" id="adN" hidden></span>':'')+'</button>').join('');
+function showNav(k){
+ const [g,,pages]=groupOf(k);lastSub[g]=k;
+ $$('.tab').forEach(t=>t.classList.toggle('on',t.dataset.g===g));
+ const bar=$('#subtabs');bar.hidden=pages.length<2;
+ bar.innerHTML=pages.length<2?'':pages.map(p=>'<button type="button" class="subtab'+(p===k?' on':'')+'" data-k="'+p+'"'+(p===k?' aria-current="page"':'')+'>'+SUB[p]+'</button>').join('');
+}
+let S=null,paused=false,timer=null,cur='dash';try{cur=localStorage.admtab||'dash'}catch{}if(cur==='acct')cur='diag';if(!TABS.includes(cur))cur='dash';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n=x=>Number(x||0).toLocaleString('fr-FR'),pct=(a,b)=>b?Math.round(100*a/b)+' %':'–';
 const ago=t=>{if(!t)return'–';const s=Math.round((Date.now()-t)/1000);return s<60?'il y a '+s+' s':s<3600?'il y a '+Math.round(s/60)+' min':s<86400?'il y a '+Math.round(s/3600)+' h':'il y a '+Math.round(s/86400)+' j'};
@@ -435,7 +448,7 @@ const dur=s=>{s=Math.max(0,Math.floor(s));const d=Math.floor(s/86400),h=Math.flo
 let UP0=null,UPAT=0; // temps de fonctionnement : repris à chaque mise à jour du serveur, puis compté seconde par seconde ici
 setInterval(()=>{if(UP0!=null){const e=document.getElementById('upt');if(e)e.textContent=dur(UP0+(Date.now()-UPAT)/1000)}},1000);
 const toast=(m,e)=>{const d=document.createElement('div');d.className='tt'+(e?' e':'');d.textContent=m;$('#toast').append(d);setTimeout(()=>d.remove(),3200)};
-function go(k){cur=k;try{localStorage.admtab=k}catch{}if(k==='pub')setTimeout(()=>loadPub(true),0);if(k==='alerts')setTimeout(()=>{window.loadAlertUsers();loadAlerts();telegramRequest()},0);if(k==='seg'&&typeof loadSeg==='function')setTimeout(()=>{loadSeg();loadKeys()},0);if(k==='playback')setTimeout(loadPlayback,0);$$('.page').forEach(p=>p.classList.toggle('on',p.id==='p-'+k));$$('.tab').forEach(t=>t.classList.toggle('on',t.dataset.k===k))}
+function go(k){cur=k;try{localStorage.admtab=k}catch{}if(k==='pub')setTimeout(()=>loadPub(true),0);if(k==='alerts')setTimeout(()=>{window.loadAlertUsers();loadAlerts();telegramRequest()},0);if(k==='seg'&&typeof loadSeg==='function')setTimeout(()=>{loadSeg();loadKeys()},0);if(k==='playback')setTimeout(loadPlayback,0);$$('.page').forEach(p=>p.classList.toggle('on',p.id==='p-'+k));showNav(k)}
 
 let SITE0=null,SITE_OK=false;const dirty=v=>{const e=$('#sSt');e.textContent=v?'Modifications non enregistrées':'';e.classList.toggle('dirty',!!v)};const SWC=['#9d5cff','#6366f1','#0ea5e9','#10b981','#f59e0b','#ef4444','#ec4899'];let sCol='#9d5cff';
 const DEFLEGAL='Addon gratuit et non officiel · n\'héberge aucun contenu';
@@ -583,7 +596,7 @@ $('#telegramClear').onclick = () => {
  if (confirm('Désactiver les envois Telegram pour tous les abonnés ?')) telegramRequest('clear');
 };
 
-$('#tabs').onclick=e=>{const b=e.target.closest('.tab');if(b)go(b.dataset.k)};go(cur);loadProf();
+$('#tabs').onclick=e=>{const b=e.target.closest('.tab');if(b){const g=GROUPS.find(x=>x[0]===b.dataset.g);go(lastSub[g[0]]||g[2][0])}};$('#subtabs').onclick=e=>{const b=e.target.closest('.subtab');if(b)go(b.dataset.k)};go(cur);loadProf();
 
 const SEGN={worker:'Cloudflare',direct:'direct (appareil)',addon:'serveur de l\'addon',auto:'automatique'};
 const segPill=m=>'<span class="pill '+(m==='worker'?'ok':m==='addon'?'wa':'in')+'" title="Qui télécharge la vidéo">'+(m==='worker'?'vidéo via Cloudflare ✓':m==='addon'?'vidéo via l\'addon':'vidéo directe')+'</span>';
