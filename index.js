@@ -59,6 +59,7 @@ conf.init(); // réglages saisis dans le dashboard (Paramètres → Configuratio
 const makeAdmin = require('./lib/admin');
 const makeKick = require('./lib/kick');
 const createAdwatch = require('./lib/adwatch');
+const createLiveAdReturn = require('./lib/live-ad-return');
 const cfgLib = require('./lib/settings');
 const fmtLib = require('./lib/format');
 const sealLib = require('./lib/seal');
@@ -185,10 +186,11 @@ function variantsOf(txt) {
 }
 // Retourne { url, qualities } si la chaîne est en direct, sinon { offline: true }
 const hevcCache = new Map();
-// Flux officiel : jeton « embed » d'abord (Twitch y met moins de pubs), repli sur « site » si Twitch refuse (403, jeton refusé) ou ne donne aucune qualité (Twitch Guard 1.15). EMBED_FIRST=0 pour couper.
+// Préfère « popout » pour limiter les pubs au démarrage (Twitch Guard 1.16.4).
+// EMBED_FIRST=0 reste le réglage pour utiliser directement le lecteur « site ».
 async function liveOfficial(login) {
   if (process.env.EMBED_FIRST === '0') return liveOnce(login, 'site', null);
-  try { const r = await liveOnce(login, 'embed', null); if (r.offline || (r.variants && r.variants.length)) return r; } catch { /* repli sur « site » */ }
+  try { const r = await liveOnce(login, 'popout', null); if (!r.offline && r.variants.length) return r; } catch { /* repli sur « site » */ }
   return liveOnce(login, 'site', null);
 }
 async function liveStream(login, hevc, oauth) {
@@ -1006,7 +1008,9 @@ async function vodToken(id, cid = GQL_CLIENT_ID, playerType = 'site', oauth = nu
 const VOD_TRIES = [{ cid: GQL_CLIENT_ID, pt: 'site', path: '/vod/' }, { cid: GQL_CLIENT_ID, pt: 'site', path: '/vod/v2/' }, { cid: GQL_CLIENT_ID, pt: 'embed', path: '/vod/' }, { cid: TV_ID, pt: 'site', path: '/vod/' }, { cid: ANDROID_ID, pt: 'site', path: '/vod/' }];
 // ---- Pub apparue EN COURS de live : la liste de segments d'une qualité contient une pub → on sert la même qualité venant d'un relais ou d'un lecteur de secours sans pub
 // (même idée que le script Twitch HLS Proxy / TTV LOL PRO : « repli si le flux servi contient une pub »). MIDAD=0 pour couper.
-const swapCache = new Map(); // chaîne|hauteur → { p: promesse de l'adresse sans pub, exp }
+const swapCache = new Map(); // chaîne|hauteur|débit → { p: promesse de l'adresse sans pub, exp }
+const isCleanMedia = r => r.ok && r.text.startsWith('#EXTM3U') && r.text.includes('#EXTINF:') && !AD_RE.test(r.text);
+const liveAdReturn = createLiveAdReturn(fetchPlaylist, isCleanMedia);
 const closestVariant = (text, base, live) => {
   const vs = variantsOf(absolutize(text, base)).filter(v => !v.audio);
   return vs.find(v => live.h && v.h === live.h) || vs.sort((a, b) => Math.abs(a.bw - live.bw) - Math.abs(b.bw - live.bw))[0];
@@ -1015,7 +1019,7 @@ async function cleanMediaFrom(src, live) { // une source (liste principale) → 
   const v = src && isMaster(src.text) ? closestVariant(src.text, src.url, live) : null;
   if (!v) throw new Error('qualité absente');
   const r = await fetchPlaylist(v.url);
-  if (!r.ok || !r.text.startsWith('#EXTM3U') || AD_RE.test(r.text)) throw new Error('pub ou indisponible');
+  if (!isCleanMedia(r)) throw new Error('pub ou indisponible');
   return v.url;
 }
 async function findAdFree(live) {
@@ -1029,15 +1033,27 @@ async function findAdFree(live) {
   store.incr('midad_swap');
   return url;
 }
-async function adFreeMedia(live) { // la liste de segments sans pub pour cette chaîne et cette qualité (20 s en cache, un seul calcul partagé par tous les lecteurs)
-  const key = live.login + '|' + live.h, c = swapCache.get(key);
-  if (c && c.exp > Date.now()) { try { const u = await c.p, r = await fetchPlaylist(u); if (r.ok && !AD_RE.test(r.text)) return { url: u, r }; } catch { /* on recalcule */ } swapCache.delete(key); }
+async function adFreeMedia(live) { // même chaîne et qualité (20 s en cache, un calcul partagé entre lecteurs)
+  const key = live.login + '|' + live.h + '|' + live.bw;
+  const read = async p => {
+    const url = await p, r = await fetchPlaylist(url);
+    if (!isCleanMedia(r)) throw new Error('pub ou indisponible');
+    return { url, r };
+  };
+  const cached = swapCache.get(key);
+  if (cached && cached.exp > Date.now()) {
+    try { return await read(cached.p); } catch { /* on reprend la recherche */ }
+    const current = swapCache.get(key);
+    if (current && current !== cached && current.exp > Date.now()) return read(current.p);
+  }
   const p = findAdFree(live);
   if (swapCache.size > 200) swapCache.clear();
-  swapCache.set(key, { p, exp: Date.now() + 20000 });
-  p.catch(() => swapCache.delete(key));
-  const url = await p;
-  return { url, r: await fetchPlaylist(url) };
+  const entry = { p, exp: Date.now() + 20000 };
+  swapCache.set(key, entry);
+  try { return await read(p); } catch (e) {
+    if (swapCache.get(key) === entry) swapCache.delete(key);
+    throw e;
+  }
 }
 // ---- « Sans aucune pub » : on lit la rediffusion (VOD) du live en cours, qui n'a jamais de pub, avec ~30 s de retard (même principe que le mode « Bloqueur de pub (Experimental) » du script Twitch HLS Proxy)
 const liveVodCache = new Map(); // chaîne → { id, exp }
@@ -1969,16 +1985,23 @@ async function handler(req, res) {
       if (!u || !/^https:\/\//.test(u)) return send(res, 400, 'text/plain; charset=utf-8', 'Lien invalide');
       const r = await fetchPlaylist(u), t = r.text;
       if (!r.ok || !t.startsWith('#EXTM3U')) return send(res, r.ok ? 502 : r.status, 'text/plain; charset=utf-8', 'Flux indisponible');
-      let src = r, adSwap = false;
-      if (live && process.env.MIDAD !== '0' && FEAT.relays !== false && AD_RE.test(t)) {
-        const annonce = !AD_SEG_RE.test(t) && process.env.MIDAD_PRE !== '0'; // pub annoncée mais pas encore là : on prépare déjà la version sans pub (Twitch Guard : préchauffage dès l'annonce), la swap se fera sans attente
-        if (annonce) { adFreeMedia(live).catch(() => {}); store.incr('midad_pre'); }
-        else { // une pub est dans cette liste : on prend la même qualité sans pub (si on en trouve une)
-          try { const f = await adFreeMedia(live); src = f.r; adSwap = true; store.incr('midad'); } catch { store.incr('midad_echec'); }
+      let src = r;
+      if (live && process.env.MIDAD !== '0' && FEAT.relays !== false) {
+        const ad = AD_RE.test(t), announced = ad && !AD_SEG_RE.test(t) && process.env.MIDAD_PRE !== '0';
+        if (ad && !announced) {
+          try {
+            const alternate = await adFreeMedia(live);
+            src = alternate.r;
+            liveAdReturn.remember(u, alternate);
+            store.incr('midad');
+          } catch { store.incr('midad_echec'); }
+        } else {
+          if (announced) { adFreeMedia(live).catch(() => {}); store.incr('midad_pre'); }
+          src = await liveAdReturn.resume(u, r);
         }
       }
       let body = cleanMedia(absolutize(src.text, src.url));
-      if (adSwap) res._dbg = 'sans-pub';
+      if (src !== r) res._dbg = 'sans-pub';
       if (vodLive) body = vodLiveWindow(body);
       if (/cloudfront/.test(u)) body = body.replace(/-unmuted/g, '-muted'); // rediffs réservées aux abonnés : seuls les segments « muted » sont ouverts
       if (!vodLive && !live && /-muted\./.test(body)) body = await recoverMuted(body).catch(() => body); // sons coupés (DMCA) : on essaie de retrouver l'original
