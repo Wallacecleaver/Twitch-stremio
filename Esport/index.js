@@ -2,8 +2,9 @@
 
 const site = require('./site');
 const prefs = require('./prefs');
-const seal = require('../seal');
-const store = require('../store');
+const pages = require('./pages');
+const seal = require('../lib/seal');
+const store = require('../lib/store');
 
 const PREFIX = 'val:';
 const CATALOG = /^val-(?:live|team|replays|c-[a-z]+)$/;
@@ -100,7 +101,7 @@ function readParts(ticket, base) {
   return null;
 }
 
-async function route(seg, { req, res, profile, base, origin, maintenance, send, json, vodPlaylist }) {
+async function route(seg, { req, res, profile, base, origin, maintenance, send, json, twitchVideo }) {
   const [resource, type, filename = ''] = seg;
   const id = filename.replace(/\.json$/, '');
   const catalog = resource === 'catalog' && id.startsWith('val-');
@@ -143,7 +144,7 @@ async function route(seg, { req, res, profile, base, origin, maintenance, send, 
     if (type === 'replay' && seg.length === 3 && S.feat.replays) {
       const parts = readParts(filename, base);
       if (!parts) return unavailable();
-      return reply(200, 'application/vnd.apple.mpegurl', await vodPlaylist(parts));
+      return reply(200, 'application/vnd.apple.mpegurl', await require('./replay').playlist(parts, twitchVideo));
     }
     if (addon.posterOn(S) && ['poster', 'thumb', 'bg'].includes(type)) {
       const poster = require('./poster');
@@ -179,4 +180,4 @@ async function route(seg, { req, res, profile, base, origin, maintenance, send, 
   }
 }
 
-module.exports = { config, extendManifest, admin, route };
+module.exports = { config, extendManifest, admin, route, pages };

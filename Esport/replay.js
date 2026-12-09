@@ -1,5 +1,7 @@
 'use strict';
 
+const { filterMaster } = require('../lib/settings');
+
 // Garde dans une liste de lecture de rediffusion les segments entre `start` et `end` (secondes) ; segments « -unmuted » → « -muted » (CDN).
 function trim(media, start = 0, end = null) {
   const from = Math.max(0, start - 3), to = end != null ? end + 6 : Infinity;
@@ -24,11 +26,21 @@ function trim(media, start = 0, end = null) {
   return { body, target: tv };
 }
 
-async function playlist(parts, mediaOf) {
+async function mediaOf(id, { cfg, auth, vodMaster, absolutize, variantsOf, byQuality, fetchPlaylist }) {
+  const master = await vodMaster(id, auth, null, cfg.hevc);
+  const filtered = filterMaster(absolutize(master.text, master.url), cfg, true);
+  const best = variantsOf(filtered).filter(v => !v.audio).sort(byQuality)[0];
+  if (!best) throw new Error('Qualité de rediffusion indisponible');
+  const media = await fetchPlaylist(best.url);
+  if (!media.ok || !media.text.startsWith('#EXTM3U')) throw new Error('Rediffusion indisponible');
+  return absolutize(media.text, media.url);
+}
+
+async function playlist(parts, twitchVideo) {
   const videos = new Map(), chunks = [];
   for (const part of parts) {
     if (!/^\d{1,20}$/.test(part.v)) throw new Error('Rediffusion invalide.');
-    if (!videos.has(part.v)) videos.set(part.v, await mediaOf(part.v));
+    if (!videos.has(part.v)) videos.set(part.v, await mediaOf(part.v, twitchVideo));
     chunks.push(trim(videos.get(part.v), part.s, part.e));
   }
   return [

@@ -1,4 +1,6 @@
-function loadEsport(){
+const ESPORT_TAB=['esport','Esport',['esport']];
+
+function loadEsport({$,api,esc,toast}){
  const form=$('#es-admin-settings');
  if(form.dataset.loading || !form.hidden)return;
  form.dataset.loading='1';

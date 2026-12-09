@@ -3,8 +3,8 @@
 // Un tournoi Fortnite n'a pas de « A contre B » : chaque session (jour, finale…) devient un match « solo » dans le catalogue.
 //   Sources : (1) l'API publique Osirion (fnapi.osirion.gg, sans clé en bêta ; une clé facultative peut être mise dans le dashboard) qui liste les tournois avec leurs horaires ;
 //             (2) les événements ajoutés à la main dans le dashboard (pour les dates à venir).
-const store = require('../store');
-const seal = require('../seal');
+const store = require('../lib/store');
+const seal = require('../lib/seal');
 const { yearOf, slug } = require('./model');
 
 const OSI = process.env.OSIRION_API || 'https://fnapi.osirion.gg';

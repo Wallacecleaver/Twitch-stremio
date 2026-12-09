@@ -1,6 +1,6 @@
 'use strict';
 // Réglages de la section Esport, indépendants de ceux de TwitchIO.
-const store = require('../store');
+const store = require('../lib/store');
 const prefs = require('./prefs');
 const CHANNELS = require('./channels');
 

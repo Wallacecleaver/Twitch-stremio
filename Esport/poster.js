@@ -5,15 +5,15 @@ const fs = require('fs');
 const path = require('path');
 const { teamsOf, fmtHour, fmtDay } = require('./model');
 
-let sharp = null, opentype = null;
+let sharp = null, opentype = null, fontDir = null;
 try { sharp = require('sharp'); } catch { /* affiches indisponibles */ }
 try { opentype = require('opentype.js'); } catch { /* idem */ }
-const available = () => !!(sharp && opentype);
+try { fontDir = path.join(path.dirname(require.resolve('@fontsource/inter/package.json')), 'files'); } catch { /* idem */ }
+const available = () => !!(sharp && opentype && fontDir);
 
-const FONT_DIR = path.join(__dirname, '..', '..', 'node_modules', '@fontsource', 'inter', 'files');
 const fonts = {};
 function font(w) {
-  if (!fonts[w]) { const b = fs.readFileSync(path.join(FONT_DIR, 'inter-latin-' + w + '-normal.woff')); fonts[w] = opentype.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); }
+  if (!fonts[w]) { const b = fs.readFileSync(path.join(fontDir, 'inter-latin-' + w + '-normal.woff')); fonts[w] = opentype.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); }
   return fonts[w];
 }
 const RED = '#ff4655', INK = '#0b0d12', MUTED = '#9aa3b5';

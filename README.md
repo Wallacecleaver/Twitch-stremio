@@ -32,7 +32,7 @@ Un addon auto-hébergé avec catalogues de lives, rediffusions, modes anti-pub, 
 | 🖥️ **Mode ordinateur** | Réglages pour Stremio PC et Nuvio (lecteurs mpv/ffmpeg), dont une seule piste audio. |
 | ☁️ **Vidéo hors de ton serveur** | Un Worker Cloudflare télécharge les morceaux vidéo à ta place. |
 | 🛠️ **Dashboard** | Statistiques, journal, santé des relais, utilisateurs, clés d'accès, suivi Cloudflare. |
-| **Esport** | Calendriers de Valorant, League of Legends et Fortnite, co-streams Twitch et rediffusions Twitch ou YouTube. Activation au choix dans chaque profil. |
+| [**Esport**](Esport/README.md) | Calendriers de Valorant, League of Legends et Fortnite, co-streams Twitch et rediffusions Twitch ou YouTube. |
 | 🎁 **En bonus** | Une page d'[alertes de live](#-bonus--alertes-de-live) (navigateur et Telegram) et un chat Twitch expérimental. |
 
 ## 🏗️ Architecture
@@ -70,16 +70,6 @@ Sous Windows, double-clique simplement sur `start.bat`.
 2. Ouvre `http://localhost:7000/config`. L’assistant te donne ton **lien d’installation** à coller dans Stremio.
 
 Sur le même PC, Stremio accepte `http://localhost:7000`. Pour tes amis, ou pour Stremio sur un autre appareil, il faut une adresse **https** publique : un tunnel (Cloudflare Tunnel, ngrok, Tailscale Funnel…) vers le port 7000. Renseigne cette adresse dans le dashboard (*Paramètres → Configuration → Adresse publique*), puis redémarre.
-
-## Esport
-
-1. Dans **Dashboard → Esport**, coche **Autoriser Esport sur ce serveur**, puis enregistre.
-2. Dans **/config → Esport**, active les catalogues pour ton profil et choisis les compétitions, tes favoris et la langue des sources. Les scores et classements sont masqués par défaut.
-3. Ouvre les catalogues **Esport** dans Stremio. Si ton client affiche encore l’ancien manifeste, ouvre de nouveau le lien d’installation de ton profil.
-
-Les directs Twitch suivent les réglages vidéo et anti-pub du profil. Le dashboard permet de choisir les compétitions et les chaînes, de vérifier les calendriers et de configurer la clé Osirion pour Fortnite. Les calendriers Riot et Osirion sont chargés à la demande. Les affiches générées nécessitent les dépendances facultatives installées par `npm ci`.
-
-Le moteur Esport provient du [dépôt Esportio](https://github.com/Wallacecleaver/esport-stremio/tree/36cbc9b45ecf44a0b00cef0b5905e6782fda4969).
 
 ## 📺 Dans Stremio
 
