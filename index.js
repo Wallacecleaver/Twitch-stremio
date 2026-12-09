@@ -2358,10 +2358,14 @@ async function handler(req, res) {
       const video = vars.filter(v => !v.audio && cfgLib.keepVariant(v, cfg)).sort(byQuality);
       // Affichage dans la liste des sources de Stremio : nom court à gauche, détails sur plusieurs lignes à droite.
       const sm0 = segMode(NOUA, cfg);
+      const liveAdSwitch = cfg.relay && process.env.MIDAD !== '0';
+      const adStatus = (switches, filtered) => replay ? 'replay' : switches ? 'active' : filtered ? 'filtered' : 'direct';
+      const fixedStatus = v => adStatus(liveAdSwitch, relayUrls?.has(v.url));
+      const autoStatus = adStatus(liveAdSwitch, !!b);
       const fixedUrl = v => {
         const origin = originOf(req);
         if (replay) return pcUrl(origin, base, v.url + VOD_MARK, 'direct');
-        if (cfg.relay && process.env.MIDAD !== '0') return liveMediaUrl(origin, base, v.url, login, v, cfg.tier);
+        if (liveAdSwitch) return liveMediaUrl(origin, base, v.url, login, v, cfg.tier);
         return pcOn(cfg) || sm0 !== 'direct' ? pcUrl(origin, base, v.url, sm0) : v.url;
       };
       try {
@@ -2371,14 +2375,14 @@ async function handler(req, res) {
       // Mise en forme choisie par la personne (cfg.fmt) : voir lib/format.js
       const gameTxt = info && info.game ? cut(info.game, 22) : '';
       const dOf = v => { const m = /(\d{3,4})p(\d+)?/.exec(v.name) || [], h = Number(m[1] || v.h || 0), f = m[2] || (v.fps > 30 ? String(v.fps) : '30'); return { h, fps: Number(f), short: h ? h + 'p' + (m[2] || (v.fps > 30 ? v.fps : '')) : v.name.replace(/ \(source\)/, ''), rawName: v.name, viewers: nb, game: gameTxt, cap: cfg.cap }; };
-      const fixed = video.slice(0, cfg.fixed).map(v => ({ ...fmtLib.render(cfg.fmt, { brand: BR, kind: 'fixed', ...dOf(v), noAd: !!replay || !!relayUrls && relayUrls.has(v.url) }), url: fixedUrl(v) }));
-      const auto = { ...fmtLib.render(cfg.fmt, { brand: BR, kind: 'auto', viewers: nb, game: gameTxt, cap: cfg.cap, noAd: !!(replay || b) }), url: originOf(req) + base + '/p/' + login + '.m3u8' };
-      const audio = cfg.audio ? vars.filter(v => v.audio).slice(0, 1).map(v => ({ ...fmtLib.render(cfg.fmt, { brand: BR, kind: 'audio', noAd: !!(replay || b) }), url: replay ? fixedUrl(v) : sm0 !== 'direct' ? pcUrl(originOf(req), base, v.url, sm0) : v.url })) : [];
+      const fixed = video.slice(0, cfg.fixed).map(v => ({ ...fmtLib.render(cfg.fmt, { brand: BR, kind: 'fixed', ...dOf(v), adStatus: fixedStatus(v) }), url: fixedUrl(v) }));
+      const auto = { ...fmtLib.render(cfg.fmt, { brand: BR, kind: 'auto', viewers: nb, game: gameTxt, cap: cfg.cap, adStatus: autoStatus }), url: originOf(req) + base + '/p/' + login + '.m3u8' };
+      const audio = cfg.audio ? vars.filter(v => v.audio).slice(0, 1).map(v => ({ ...fmtLib.render(cfg.fmt, { brand: BR, kind: 'audio', adStatus: adStatus(false, relayUrls?.has(v.url)) }), url: replay ? fixedUrl(v) : sm0 !== 'direct' ? pcUrl(originOf(req), base, v.url, sm0) : v.url })) : [];
       return json(res, { streams: [auto, ...fixed, ...audio] });
       } catch (e) { // mise en forme impossible : liste simple, pour ne jamais perdre les flux
         store.log({ k: 'erreur', u: pseudo || undefined, ou: 'mise en forme des sources', msg: e.message });
-        const plain = video.slice(0, cfg.fixed).map(v => ({ name: BR + ' ' + v.name.replace(/ \(source\)/, ''), title: 'En direct · qualité fixe' + (replay || b ? ' · sans pub' : ''), url: fixedUrl(v) }));
-        return json(res, { streams: [{ name: 'Twitch', title: 'En direct · qualité automatique' + (b ? ' · sans pub' : ''), url: originOf(req) + base + '/p/' + login + '.m3u8' }, ...plain] });
+        const plain = video.slice(0, cfg.fixed).map(v => ({ name: BR + ' ' + v.name.replace(/ \(source\)/, ''), title: 'Qualité fixe\n' + fmtLib.adLabel(fixedStatus(v), false), url: fixedUrl(v) }));
+        return json(res, { streams: [{ name: 'Twitch', title: 'Qualité automatique\n' + fmtLib.adLabel(autoStatus, false), url: originOf(req) + base + '/p/' + login + '.m3u8' }, ...plain] });
       }
     }
     send(res, 404, 'text/html; charset=utf-8', BLANK);
