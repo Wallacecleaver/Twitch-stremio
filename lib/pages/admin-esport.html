@@ -1,0 +1,74 @@
+<style>
+ #p-esport .es-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+ #p-esport .es-fields label{display:grid;gap:4px}
+ #p-esport .es-list{display:grid;gap:10px;margin:12px 0}
+ #p-esport .es-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ #p-esport .es-row>*{min-width:0}
+ #p-esport .es-row>input:not([type=checkbox]){flex:1;min-width:105px}
+ #p-esport .es-checks{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0}
+ #p-esport .es-checks label{display:flex;gap:6px;align-items:center}
+ #p-esport input:not([type=checkbox]),#p-esport select,#p-esport textarea{font:inherit;color:var(--t);background:var(--bg);border:1px solid var(--b);border-radius:8px;padding:8px}
+ #p-esport input[type=checkbox]{accent-color:var(--a)}
+ #p-esport textarea{width:100%;min-height:110px;resize:vertical;font-family:monospace}
+ #p-esport summary{cursor:pointer}
+ #p-esport button:disabled{opacity:.55}
+ #p-esport form+form{margin-top:16px}
+</style>
+<section class="page" id="p-esport">
+ <section class="sec">
+  <div class="sh"><h2 class="stt">Esport</h2></div>
+  <div class="sb">
+   <p class="dim" id="es-admin-status" role="status">Chargement…</p>
+   <form id="es-admin-settings" hidden>
+    <div class="es-checks">
+     <label><input id="es-admin-enabled" type="checkbox"> Autoriser Esport sur ce serveur</label>
+     <label><input data-es-feature="live" type="checkbox"> Directs Twitch</label>
+     <label><input data-es-feature="discover" type="checkbox"> Recherche de co-streams</label>
+     <label><input data-es-feature="replays" type="checkbox"> Rediffusions</label>
+     <label><input data-es-feature="posters" type="checkbox"> Affiches générées</label>
+    </div>
+    <p class="dim">Chaque profil choisit ensuite d’ajouter Esport dans /config.</p>
+    <div class="es-fields">
+     <label>Première année du calendrier <input id="es-admin-year" type="number" min="2020" max="2100" required></label>
+     <label>Catalogue des directs <input id="es-cat-live" maxlength="40"></label>
+     <label>Catalogue des équipes favorites <input id="es-cat-team" maxlength="40"></label>
+     <label>Catalogue des rediffusions <input id="es-cat-replays" maxlength="40"></label>
+    </div>
+    <h3>Compétitions</h3>
+    <div id="es-admin-comps" class="es-list"></div>
+    <details>
+     <summary>Chaînes Twitch</summary>
+     <div id="es-admin-channels" class="es-list"></div>
+     <button class="btn" type="button" id="es-admin-add-channel">Ajouter une chaîne</button>
+     <button class="btn" type="button" id="es-admin-reset-channels">Rétablir les chaînes par défaut</button>
+    </details>
+    <details>
+     <summary>Réglages avancés</summary>
+     <p class="dim">Les événements manuels sont saisis en JSON. Les dates sans fuseau utilisent l’heure de Paris.</p>
+     <div class="es-fields">
+      <label>Événements Fortnite <textarea id="es-admin-events" spellcheck="false" placeholder='[{"id":"finale","comp":"fnmajor","name":"Finale","sessions":[{"start":"2026-12-19T18:00"}]}]'></textarea></label>
+      <label>Co-streamers par équipe <textarea id="es-admin-casters" spellcheck="false"></textarea></label>
+      <label>Structures Fortnite <textarea id="es-admin-structures" spellcheck="false"></textarea></label>
+      <label>Co-streamers Fortnite <textarea id="es-admin-suggest" spellcheck="false"></textarea></label>
+     </div>
+    </details>
+    <p><button type="submit" class="btn pr">Enregistrer Esport</button></p>
+   </form>
+  </div>
+ </section>
+ <section class="sec">
+  <div class="sh"><h2 class="stt">Sources de calendrier</h2></div>
+  <div class="sb">
+   <button id="es-admin-check" class="btn" type="button">Vérifier les calendriers</button>
+   <p class="dim" id="es-admin-calendar" role="status"></p>
+   <form id="es-admin-osirion" class="es-row">
+    <label for="es-osirion-key">Clé Osirion (Fortnite)</label>
+    <input id="es-osirion-key" type="password" maxlength="512" autocomplete="off">
+    <button class="btn" name="action" value="save">Enregistrer la clé</button>
+    <button class="btn" name="action" value="clear">Retirer la clé</button>
+    <button class="btn" name="action" value="test">Tester Osirion</button>
+   </form>
+   <p class="dim" id="es-osirion-status" role="status"></p>
+  </div>
+ </section>
+</section>
