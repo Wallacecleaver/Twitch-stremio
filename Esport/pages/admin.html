@@ -1,0 +1,91 @@
+<style>
+ #p-esport .es-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+ #p-esport .es-fields label{display:grid;gap:4px}
+ #p-esport .es-list{display:grid;gap:10px;margin:12px 0}
+ #p-esport .es-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ #p-esport .es-row>*{min-width:0}
+ #p-esport .es-row>input:not([type=checkbox]){flex:1;min-width:105px}
+ #p-esport .es-checks{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0}
+ #p-esport .es-checks label{display:flex;gap:6px;align-items:center}
+ #p-esport input:not([type=checkbox]),#p-esport select,#p-esport textarea{font:inherit;color:var(--t);background:var(--bg);border:1px solid var(--b);border-radius:8px;padding:8px}
+ #p-esport input[type=checkbox]{accent-color:var(--a)}
+ #p-esport textarea{width:100%;min-height:110px;resize:vertical;font-family:monospace}
+ #p-esport summary{cursor:pointer}
+ #p-esport button:disabled{opacity:.55}
+ #p-esport form+form{margin-top:16px}
+ #p-esport .es-event,#p-esport .es-session{border:1px solid var(--b);border-radius:8px;padding:12px}
+ #p-esport .es-competition-group{min-width:0;border:1px solid var(--b);border-radius:8px;padding:0 12px}
+ #p-esport .es-competition-group legend{padding:0 5px}
+ #p-esport .es-event>summary,#p-esport .es-session>.es-fields{margin-bottom:8px}
+ #p-esport .es-health{list-style:none;padding:0}
+ #p-esport .es-health li{padding:10px 0;border-bottom:1px solid var(--b)}
+ #p-esport .es-health li span{display:block}
+</style>
+<section class="page" id="p-esport">
+ <section class="sec">
+  <div class="sh"><h2 class="stt">Esport</h2></div>
+  <div class="sb">
+   <p class="dim" id="es-admin-status" role="status">Chargement…</p>
+   <form id="es-admin-settings" hidden>
+    <div class="es-checks">
+     <label><input id="es-admin-enabled" type="checkbox"> Autoriser Esport sur ce serveur</label>
+     <label><input data-es-feature="live" type="checkbox"> Directs Twitch</label>
+     <label><input data-es-feature="discover" type="checkbox"> Recherche de co-streams</label>
+     <label><input data-es-feature="replays" type="checkbox"> Rediffusions</label>
+     <label><input data-es-feature="posters" type="checkbox"> Affiches générées</label>
+    </div>
+    <p class="dim">Chaque profil choisit ensuite d’ajouter Esport dans /config.</p>
+    <div class="es-fields">
+     <label>Première année du calendrier <input id="es-admin-year" type="number" min="2020" max="2100" required></label>
+     <label>Catalogue des directs <input id="es-cat-live" maxlength="40"></label>
+     <label>Catalogue des équipes favorites <input id="es-cat-team" maxlength="40"></label>
+     <label>Catalogue des rediffusions <input id="es-cat-replays" maxlength="40"></label>
+    </div>
+    <h3>Compétitions</h3>
+    <div class="es-row">
+     <button class="btn" type="button" id="es-only-rl">Rocket League uniquement</button>
+     <button class="btn" type="button" id="es-no-competitions">Tout décocher</button>
+     <span id="es-selection" class="dim" role="status"></span>
+    </div>
+    <div id="es-admin-comps" class="es-list"></div>
+    <details>
+     <summary>Chaînes Twitch</summary>
+     <div id="es-admin-channels" class="es-list"></div>
+     <button class="btn" type="button" id="es-admin-add-channel">Ajouter une chaîne</button>
+     <button class="btn" type="button" id="es-admin-reset-channels">Rétablir les chaînes par défaut</button>
+    </details>
+    <details>
+     <summary>Événements Fortnite manuels</summary>
+     <p class="dim">Les heures saisies correspondent à Paris. Tu peux associer plusieurs sessions et chaînes Twitch à un événement.</p>
+     <div id="es-admin-events" class="es-list"></div>
+     <button class="btn" id="es-add-event" type="button">Ajouter un événement</button>
+    </details>
+    <details>
+     <summary>Réglages avancés</summary>
+     <div class="es-fields">
+      <label>Co-streamers par équipe <textarea id="es-admin-casters" spellcheck="false"></textarea></label>
+      <label>Structures Fortnite <textarea id="es-admin-structures" spellcheck="false"></textarea></label>
+      <label>Co-streamers Fortnite <textarea id="es-admin-suggest" spellcheck="false"></textarea></label>
+     </div>
+    </details>
+    <p><button type="submit" class="btn pr">Enregistrer Esport</button></p>
+   </form>
+  </div>
+ </section>
+ <section class="sec">
+  <div class="sh"><h2 class="stt">Sources de calendrier</h2></div>
+  <div class="sb">
+   <button id="es-admin-check" class="btn" type="button">Vérifier les calendriers</button>
+   <p class="dim" id="es-admin-calendar" role="status"></p>
+   <ul id="es-calendar-sources" class="es-health"></ul>
+   <form id="es-admin-osirion" class="es-row">
+    <label for="es-osirion-key">Clé Osirion (Fortnite)</label>
+    <input id="es-osirion-key" type="password" maxlength="512" autocomplete="off">
+    <button class="btn" name="action" value="save">Enregistrer la clé</button>
+    <button class="btn" name="action" value="clear">Retirer la clé</button>
+    <button class="btn" name="action" value="test">Tester Osirion</button>
+   </form>
+   <p class="dim" id="es-osirion-status" role="status"></p>
+  </div>
+ </section>
+</section>

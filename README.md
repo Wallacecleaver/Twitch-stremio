@@ -32,6 +32,7 @@ Un addon auto-hébergé avec catalogues de lives, rediffusions, modes anti-pub, 
 | 🖥️ **Mode ordinateur** | Réglages pour Stremio PC et Nuvio (lecteurs mpv/ffmpeg), dont une seule piste audio. |
 | ☁️ **Vidéo hors de ton serveur** | Un Worker Cloudflare télécharge les morceaux vidéo à ta place. |
 | 🛠️ **Dashboard** | Statistiques, journal, santé des relais, utilisateurs, clés d'accès, suivi Cloudflare. |
+| [**Esport**](Esport/README.md) | Calendriers de compétitions, directs Twitch et rediffusions Twitch ou YouTube. |
 | 🎁 **En bonus** | Une page d'[alertes de live](#-bonus--alertes-de-live) (navigateur et Telegram) et un chat Twitch expérimental. |
 
 ## 🏗️ Architecture
@@ -66,7 +67,7 @@ npm start
 Sous Windows, double-clique simplement sur `start.bat`.
 
 1. Au premier lancement, un fichier `.env` est créé avec un **mot de passe de dashboard** et une **clé de chiffrement**. Le mot de passe s'affiche aussi dans la console.
-2. Ouvre `http://localhost:7000/config` : un assistant en six étapes (Profil, Qualité, Compte, Affichage, Options, Terminer) te donne ton **lien d'installation**. Colle-le dans Stremio.
+2. Ouvre `http://localhost:7000/config`. L’assistant te donne ton **lien d’installation** à coller dans Stremio.
 
 Sur le même PC, Stremio accepte `http://localhost:7000`. Pour tes amis, ou pour Stremio sur un autre appareil, il faut une adresse **https** publique : un tunnel (Cloudflare Tunnel, ngrok, Tailscale Funnel…) vers le port 7000. Renseigne cette adresse dans le dashboard (*Paramètres → Configuration → Adresse publique*), puis redémarre.
 

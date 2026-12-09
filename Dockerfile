@@ -5,6 +5,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY index.js ./
 COPY lib ./lib
+COPY Esport ./Esport
 
 # Données (data.json, sauvegardes) et .env généré : dans un volume, pour survivre aux mises à jour.
 # ENV_FILE place le .env dans ce volume : le mot de passe et la clé générés au 1er démarrage sont conservés.

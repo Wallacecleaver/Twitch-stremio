@@ -62,6 +62,7 @@ const makeKick = require('./lib/kick');
 const createAdwatch = require('./lib/adwatch');
 const createLiveAdReturn = require('./lib/live-ad-return');
 const cfgLib = require('./lib/settings');
+const esport = require('./Esport');
 const fmtLib = require('./lib/format');
 const sealLib = require('./lib/seal');
 const akeys = require('./lib/akeys');
@@ -1540,7 +1541,8 @@ const discordCard = s => discordInvite(s) ? '<a class="dc" href="' + escH(s.dcUr
 async function configPage() { // page /config : nom, logo, couleur et textes viennent des réglages du site (dashboard)
   const s = await siteLib.load(), pub = { name: s.name, color: s.color, title: s.title, text: s.text, ann: siteLib.annOf(s), open: s.open, needCode: !!s.code, def: s.def, adModes: cfgLib.AD_MODES, adGroups: cfgLib.AD_GROUPS, defaultModes: cfgLib.DEFAULT_MODES, v: s.logoV, fmts: fmtLib.samples(), segWorker: segWorkerOk(), segAddon: segAddonOk() };
   const credit = s.credit ? escH(s.credit) : 'Créé par <b>Wallace</b>', legal = s.credit ? '' : '<p class="legal">' + escH(s.legal) + '</p>';
-  return rawPage('config.html').replace('/*{{ANNCSS}}*/', () => rawPage('ann.css')).replace('/*{{ANNJS}}*/', () => rawPage('ann.js')).replace(/\{\{NAME\}\}/g, () => escH(s.name)).replace(/\{\{COLOR\}\}/g, () => s.color).replace('{{ACCENT}}', () => accentCss(s.color)).replace('{{CREDIT}}', () => credit).replace('{{LEGAL}}', () => legal).replace('{{DISCORD}}', () => discordCard(s)).replace(/\{\{V\}\}/g, () => String(s.logoV)).replace('{{VERSION}}', () => require('./package.json').version).replace('{{SITE}}', () => JSON.stringify(pub).replace(/</g, '\\u003c'));
+  pub.esport = esport.config();
+  return esport.pages.config(rawPage('config.html')).replace('/*{{ANNCSS}}*/', () => rawPage('ann.css')).replace('/*{{ANNJS}}*/', () => rawPage('ann.js')).replace(/\{\{NAME\}\}/g, () => escH(s.name)).replace(/\{\{COLOR\}\}/g, () => s.color).replace('{{ACCENT}}', () => accentCss(s.color)).replace('{{CREDIT}}', () => credit).replace('{{LEGAL}}', () => legal).replace('{{DISCORD}}', () => discordCard(s)).replace(/\{\{V\}\}/g, () => String(s.logoV)).replace('{{VERSION}}', () => require('./package.json').version).replace('{{SITE}}', () => JSON.stringify(pub).replace(/</g, '\\u003c'));
 }
 const asset = name => pageCache['a:' + name] ||= fs.readFileSync(path.join(__dirname, 'lib', 'assets', name));
 const alertsAccountRevision = crypto.createHash('sha256')
@@ -1784,7 +1786,7 @@ const adwatch = createAdwatch({
   official: login => liveOnce(login, 'site', null), variantsOf, absolutize, UA,
 });
 const kickRoute = makeKick({ send, json });
-const adminRoute = makeAdmin({ adwatch, pwHash: pw => pwHash(pw), send, json, relayReport, methodsReport, probe, segments: segmentsInfo, akeys, check: async (login, c, u) => { const n = cfgLib.playback(cfgLib.normalize(c || {}), FEAT); return checkStream(login, n, u || 'admin', 'admin', n.hevc ? await ownerToken() : null); }, account, alerts, config: () => ({
+const adminRoute = makeAdmin({ adwatch, pwHash: pw => pwHash(pw), send, json, relayReport, methodsReport, probe, segments: segmentsInfo, akeys, check: async (login, c, u) => { const n = cfgLib.playback(cfgLib.normalize(c || {}), FEAT); return checkStream(login, n, u || 'admin', 'admin', n.hevc ? await ownerToken() : null); }, account, alerts, esport, config: () => ({
   relais: allProxies(),
   rows: [
     ['Version', require('./package.json').version, null],
@@ -1904,7 +1906,7 @@ async function profileApi(req) {
   if (npw && npw.length < MIN_PW) return { ok: false, error: 'Mot de passe : ' + MIN_PW + ' caractères minimum' };
   const pseudo = cfgLib.cleanPseudo(b.pseudo);
   if (pseudo.length < 2) return { ok: false, error: 'Pseudo trop court (2 caractères minimum)' };
-  const cfg = cfgLib.normalize(b.cfg);
+  const cfg = cfgLib.normalize({ ...b.cfg, esport: b.cfg?.esport ?? old?.cfg.esport });
   if (cfg.tok && !sealLib.open(cfg.tok)) cfg.tok = '';
   if (cfg.seg === 'addon') { // vidéo relayée par ce serveur : clé d'accès obligatoire
     const ck = akeys.check(cfg.akey);
@@ -2193,8 +2195,16 @@ async function handler(req, res) {
       if (S.feat.vods) mf.catalogs.push({ type: 'series', id: 'twitch-vods', name: S.name + ' · Rediffusions', extra: [{ name: 'search', isRequired: myVods }] });
       if (myVods) mf.catalogs.unshift({ type: 'series', id: 'twitch-myvods', name: S.name + ' · Mes rediffusions', extra: [{ name: 'skip', isRequired: false }] });
       if (auth && S.feat.followed) mf.catalogs = [{ type: 'tv', id: 'twitch-followed', name: S.name + ' · Mes chaînes suivies', extra: [{ name: 'genre', isRequired: false, options: GL }] }, ...mf.catalogs];
+      if (cfg.esport?.enabled) {
+        try { esport.extendManifest(mf, cfg.esport); } catch { store.log({ k: 'erreur', ou: 'Esport · manifeste', msg: 'Catalogues indisponibles' }); }
+      }
       return json(res, pseudo ? { ...mf, name: S.name + ' · ' + pseudo, description: MANIFEST.description + ' — profil de ' + pseudo } : mf);
     }
+
+    if (!alertCatalog && await esport.route(seg, {
+      req, res, profile: pseudo && cfg.esport, base, origin: originOf(req), maintenance: F.maint, send, json,
+      twitchVideo: { cfg, auth, vodMaster, absolutize, variantsOf, byQuality, fetchPlaylist },
+    })) return;
 
     if (seg[0] === 'check') { // vérification d'un profil (page de configuration) : serveur, Twitch, relais, compte lié
       const out = { v: require('./package.json').version, maint: !!F.maint, stockage: store.persistent, catalogues: ['Lives par jeu', 'Lives en français'].concat(F.vods ? ['Rediffusions'] : [], auth && F.followed ? ['Mes chaînes suivies'] : []) };
