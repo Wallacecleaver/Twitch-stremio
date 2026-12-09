@@ -6,7 +6,7 @@
 
 **Les lives Twitch directement dans Stremio.**
 
-Un addon auto-hébergé : catalogues de lives, rediffusions, flux sans pub, qualité réglable jusqu'au 1440p, et un dashboard pour l'administrer.
+Un addon auto-hébergé avec catalogues de lives, rediffusions, modes anti-pub, réglages vidéo et tableau de bord.
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2018-5fa04e?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![Docker](https://img.shields.io/badge/Docker-pr%C3%AAt-2496ed?logo=docker&logoColor=white)](#-sur-un-vps-docker--wdook)
@@ -26,8 +26,8 @@ Un addon auto-hébergé : catalogues de lives, rediffusions, flux sans pub, qual
 |---|---|
 | 📺 **Lives dans Stremio** | Catalogues *Lives par jeu*, *Lives en français*, recherche de chaînes. Avec un compte Twitch lié : *Mes chaînes suivies*. |
 | 📼 **Rediffusions** | Catalogues *Rediffusions* et *Mes rediffusions*, avec durée, date et jeu dans la description. |
-| 🚫 **Anti-pub** | Si une pub est détectée, TwitchIO essaie d'abord un flux de secours Twitch (façon Swap+), puis les relais si le secours échoue ou tarde à répondre. |
-| 🎚️ **Qualité réglable** | Plafond de qualité, 60 i/s, 1440p avec ton compte Twitch, nombre de qualités fixes, audio seul. |
+| 🚫 **Anti-pub** | Cinq modes dans `/config` → Options. |
+| 🎚️ **Qualité réglable** | Plafond jusqu’au 4K selon le mode et les qualités proposées par Twitch, 60 i/s, qualités fixes et audio seul. |
 | 🧩 **Affichage des sources** | Quatre présentations dans Stremio : Classique, Compact, Détaillé, Sans emoji. |
 | 🖥️ **Mode ordinateur** | Réglages pour Stremio PC et Nuvio (lecteurs mpv/ffmpeg), dont une seule piste audio. |
 | ☁️ **Vidéo hors de ton serveur** | Un Worker Cloudflare télécharge les morceaux vidéo à ta place. |
@@ -48,7 +48,7 @@ flowchart TB
     S -->|"1 · catalogues et sources"| A
     A -->|"GraphQL, API"| T
     A -.->|"seulement en repli"| R
-    S ==>|"2 · listes de lecture et morceaux<br/>(mpv/ffmpeg, mode Cloudflare)"| W
+    S ==>|"2 · morceaux vidéo<br/>(mpv/ffmpeg, mode Cloudflare)"| W
     W -->|"CDN vidéo"| T
     S -.->|"mode Direct : chez Twitch"| T
     B["🌐 Navigateur · Telegram"] -.->|"/alerte"| A
@@ -89,10 +89,17 @@ La fiche d'une chaîne propose des liens vers Twitch, le catalogue du jeu en cou
 
 **Qualité.**
 
-- Plafond de qualité (1440p, 1080p, 720p, 480p, 360p) et option 60 i/s.
-- **1440p** : demande de lier ton compte Twitch, voir [1440p](#-fonctionnement-et-limites).
-- **Sans pub** : activable ou non par personne.
+- Plafond de qualité (4K, 1440p, 1080p, 720p, 480p ou 360p) et option 60 i/s.
+- Pour le **1440p ou le 4K**, active HEVC / AV1 et choisis **Swap / VAFT** ou **Direct Twitch**. La qualité dépend de celle que Twitch fournit et de ton lecteur.
 - **Mode ordinateur** : pour Stremio PC et Nuvio, avec le choix de qui télécharge la vidéo (voir [Worker Cloudflare](#-worker-cloudflare)).
+
+| Mode anti-pub | Lecture |
+| --- | --- |
+| **Swap+ (Shadow HLS)** | Jusqu’à 1080p. Essaie le secours Twitch avant les proxys. |
+| **Swap / VAFT** | Conserve la qualité native jusqu’au 4K lorsqu’il est disponible. Bascule pendant les pubs si un flux de secours compatible répond. |
+| **Adblock VOD en direct** | Lit la rediffusion accessible jusqu’à 1440p, avec environ 30 secondes de retard. Revient au direct si la rediffusion est indisponible. |
+| **Proxys HLS & Réseau** | Jusqu’à 1080p. Essaie les relais configurés avant le flux Twitch. |
+| **Désactivé (Direct Twitch)** | Lit le flux Twitch sans blocage publicitaire. |
 
 **Ton profil.** Les réglages sont dans le lien d'installation : pas de compte obligatoire. Un profil enregistré (`/u/<id>`, protégé par mot de passe) permet de retrouver et modifier ses réglages plus tard.
 
@@ -274,6 +281,6 @@ Les flux « sans pub » passent par des relais tiers (même liste que le script 
 
 <br>
 
-Twitch ne donne le 1440p qu'au site web avec un compte connecté. Sur `/config`, la personne colle son cookie `auth-token` (twitch.tv) : il est vérifié auprès de Twitch, chiffré en AES-256-GCM (clé `SECRET`, sinon `ADMIN_PASSWORD`) et placé dans son lien d'installation. Les profils enregistrés gardent aussi ce jeton chiffré dans `data.json`. Changer `SECRET` invalide tous les liens. Active aussi « Autoriser le 1440p ».
+Sur `/config`, lie ton compte à l’étape Compte et active « Autoriser le 1440p / 4K (HEVC / AV1) ». L’addon propose les qualités renvoyées par Twitch. Le jeton est vérifié auprès de Twitch, chiffré en AES-256-GCM (clé `SECRET`, sinon `ADMIN_PASSWORD`) et placé dans ton lien d’installation. Les profils enregistrés le gardent aussi chiffré dans `data.json`. Changer `SECRET` invalide les liens existants.
 
 </details>

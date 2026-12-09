@@ -77,6 +77,8 @@ input.bad{border-color:var(--ko);box-shadow:0 0 0 4px var(--kos);animation:shake
 .seg button:hover{border-color:var(--bx);color:var(--t);transform:translateY(-2px)}.seg button:active{transform:scale(.96)}.seg button.on{background:linear-gradient(160deg,rgba(157,92,255,.28),rgba(157,92,255,.1));border-color:var(--a);color:#fff;box-shadow:0 10px 26px -10px var(--a),inset 0 1px 0 rgba(255,255,255,.15)}
 .tg{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:16px 18px;background:var(--el);border:1px solid var(--bs);border-radius:var(--r);cursor:pointer;transition:all .35s var(--ease);position:relative;overflow:hidden}.tg:hover{border-color:var(--bd);transform:translateY(-2px);background:var(--el2)}.tg:active{transform:scale(.99)}
 .tg b{display:block;font-size:.93rem;margin-bottom:2px}.tg span{font-size:.8rem;color:var(--t3);line-height:1.5;display:block}
+.ad-modes{min-width:0;margin:0;padding:0;border:0}.ad-modes legend{padding:0 0 9px}.ad-mode-list{display:grid;gap:7px}.ad-mode{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:11px;padding:12px 14px;border:1px solid var(--bs);border-radius:var(--r);background:var(--el);cursor:pointer}.ad-mode:hover{border-color:var(--bd)}.ad-mode:has(input:checked){border-color:var(--a);background:var(--el2)}.ad-mode:focus-within{outline:2px solid var(--a);outline-offset:2px}.ad-mode input{margin:0;accent-color:var(--a)}.ad-mode b,.ad-mode .hint{display:block}.ad-mode small{color:var(--t2);font-size:.72rem;text-align:right}.ad-modes>.hint{display:block;margin-top:8px}
+@media(max-width:420px){.ad-mode{grid-template-columns:auto minmax(0,1fr);gap:4px 10px}.ad-mode small{grid-column:2;text-align:left}}
 .sw{position:relative;flex:none;width:50px;height:30px;background:rgba(255,255,255,.1);border-radius:99px;border:0;transition:background .4s var(--ease),box-shadow .4s;pointer-events:none}.sw::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.45);transition:transform .5s var(--spring)}.sw.on{background:linear-gradient(135deg,var(--a),var(--ah));box-shadow:0 0 18px -2px var(--a)}.sw.on::after{transform:translateX(20px)}
 .btn{position:relative;font:inherit;font-weight:600;font-size:.92rem;border:1px solid var(--bd);background:var(--el);color:var(--t);border-radius:var(--r);padding:13px 22px;cursor:pointer;transition:all .35s var(--ease);display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;overflow:hidden}
 .btn:hover{border-color:var(--bx);background:var(--el2);transform:translateY(-2px)}.btn:active{transform:scale(.97)}
@@ -182,19 +184,25 @@ footer{position:relative;z-index:1;display:grid;gap:10px;justify-items:center;te
 /*{{ANNJS}}*/
 const SITE={{SITE}};
 const $=s=>document.querySelector(s),wait=ms=>new Promise(r=>setTimeout(r,ms));
-const CAPS=[[0,'Maximum'],[1440,'1440p'],[1080,'1080p'],[720,'720p'],[480,'480p'],[360,'360p']];
+const CAPS=[[0,'Maximum'],[2160,'4K (2160p)'],[1440,'1440p'],[1080,'1080p'],[720,'720p'],[480,'480p'],[360,'360p']];
 const STEPS=['Profil','Qualité','Compte','Affichage','Options','Terminer'];
 const EYE='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
-const st={pseudo:'',device:'',cap:0,fps60:true,relay:true,hevc:false,tok:'',acct:'',fixed:3,audio:false,pc:false,vod:false,seg:'auto',akey:'',fmt:'classique'};
+const st={pseudo:'',device:'',cap:0,fps60:true,adMode:'shadow',relay:true,hevc:false,tok:'',acct:'',fixed:3,audio:false,pc:false,seg:'auto',akey:'',fmt:'classique'};
 let akOk=false,akT=0;
-Object.assign(st,SITE.def);
+const MODEBADGE={shadow:'1080p max',swap:'1440p / 4K',vod:'1440p max · ≈ 30 s',proxy:'1080p max',direct:'Qualité native'};
+const modeOf=c=>typeof c.adMode==='string'&&Object.hasOwn(SITE.adModes,c.adMode)?c.adMode:c.vod?'vod':c.relay===false?'direct':c.hevc?'swap':'shadow';
+const readCfg=(c,pseudo)=>Object.assign(st,c,{pseudo,adMode:modeOf(c),relay:c.relay!==false});
+readCfg(SITE.def,'');
 let code='',step=0,id='',fresh=false,persistent=true,result=null,busy=false,legacy=false,nopw=true,curPw='',curSess='',newPw='',newPw2='',locked=false,welcome=false,swapping=false,known=null;
 const clean=p=>String(p||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9_]/g,'').slice(0,20);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const b64=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const unb64=s=>JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/')))));
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),2600)};
-const opts=()=>({cap:st.cap,fps60:st.fps60,relay:st.relay,hevc:st.hevc,tok:st.tok,fixed:st.fixed,audio:st.audio,pc:st.pc,vod:st.vod,seg:st.pc?st.seg:'auto',akey:st.pc&&st.seg==='addon'?st.akey:'',fmt:st.fmt,device:st.device});
+const usesRelays=()=>st.adMode!=='direct'&&(st.adMode!=='vod'||st.relay);
+const opts=()=>({cap:st.cap,fps60:st.fps60,adMode:st.adMode,relay:usesRelays(),hevc:st.hevc,tok:st.tok,fixed:st.fixed,audio:st.audio,pc:st.pc,seg:st.pc?st.seg:'auto',akey:st.pc&&st.seg==='addon'?st.akey:'',fmt:st.fmt,device:st.device});
+const effectiveCap=()=>{const cap=SITE.adModes[st.adMode].cap;return st.cap&&cap?Math.min(st.cap,cap):st.cap||cap};
+const modePicker=()=>'<fieldset class="ad-modes"><legend class="lab">Bloqueur de pub &amp; proxys</legend><div class="ad-mode-list">'+Object.entries(SITE.adModes).map(([id,m])=>'<label class="ad-mode"><input type="radio" name="adMode" value="'+id+'"'+(st.adMode===id?' checked':'')+'><span><b>'+esc(m.label)+'</b><span class="hint">'+esc(m.detail)+'</span></span><small>'+esc(MODEBADGE[id])+'</small></label>').join('')+'</div><span class="hint">Pour le 1440p ou le 4K, choisis Swap / VAFT et active HEVC / AV1 à l’étape Compte.</span></fieldset>';
 const api=(u,b)=>fetch(u,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{}).then(r=>r.json());
 const SEGOPT=()=>[['auto','Automatique (recommandé)'],['direct','Direct : mon appareil télécharge chez Twitch']].concat(SITE.segWorker?[['worker','Serveur externe (Cloudflare)']]:[]).concat(SITE.segAddon?[['addon','Via le serveur de l\'addon']]:[]);
 const SEGDESC={auto:'L\'addon choisit : téléchargement direct par ton appareil, et un intermédiaire seulement pour les lecteurs qui en ont besoin.',direct:'Ton appareil télécharge la vidéo directement chez Twitch : aucune charge pour l\'addon. Si la lecture se coupe au bout de quelques secondes, essaie une autre option.',worker:'Un serveur externe (Cloudflare) télécharge la vidéo à la place de l\'addon et te la renvoie avec sa taille. Utile pour les lecteurs mpv/ffmpeg (Stremio PC, Nuvio).',addon:'Le serveur de l\'addon télécharge la vidéo et te la renvoie. Ça consomme sa bande passante : il faut une clé d\'accès, à demander à l\'administrateur.'};
@@ -227,26 +235,25 @@ function body(){
  if(step===1)h='<h1>Qualité de lecture</h1><p class="sub">Ces réglages décident de l\'image que Stremio reçoit : plus c\'est haut, plus c\'est beau, mais plus ta connexion et ton appareil doivent suivre.</p><div class="grid"><div class="row"><span class="lab">Qualité maximale</span><div class="seg" id="cap">'+CAPS.map(([v,l])=>'<button data-v="'+v+'" aria-pressed="'+(st.cap===v)+'" class="'+(st.cap===v?'on':'')+'">'+l+'</button>').join('')+'</div><span class="hint">C\'est un plafond : l\'addon ne proposera jamais mieux. « Maximum » = la meilleure qualité disponible. Si ça saccade ou si ta connexion est lente, descends à 720p ou 480p.</span></div>'
   +sw('fps60','Autoriser le 60 images/s','Le 60 i/s rend les mouvements plus fluides (jeux, sport) mais pèse plus lourd. Coupe-le sur un vieux PC ou une connexion faible : tu auras du 30 i/s, plus léger.')
   +'<div class="row"><label class="lab" for="fixed">Qualités fixes proposées</label><select id="fixed">'+[0,1,2,3,4,5,6].map(n=>'<option value="'+n+'"'+(st.fixed===n?' selected':'')+'>'+(n===0?'Aucune (automatique seul)':n+' qualité'+(n>1?'s':''))+'</option>').join('')+'</select><span class="hint">Dans Stremio, chaque chaîne affiche plusieurs « sources ». La source <b>« Twitch »</b> adapte la qualité toute seule. Ici, tu choisis combien de sources à <b>qualité fixe</b> (1080p, 720p…) s\'ajoutent, pour forcer une qualité précise.</span></div></div>';
- if(step===2)h='<h1>Compte Twitch <span class="hint">· facultatif</span></h1><p class="sub">Tu peux passer cette étape. Elle ne sert que si tu veux le <b>1440p</b>.</p><div class="grid">'
-  +'<div class="why"><b>Pourquoi lier un compte ?</b> Twitch n\'envoie le 1440p qu\'aux personnes connectées. En liant ton compte, l\'addon demande le flux à Twitch comme si c\'était toi. Le compte sert <b>uniquement</b> à demander la vidéo (rien n\'est posté, suivi ou modifié).</div>'
+ if(step===2)h='<h1>Compte Twitch <span class="hint">· facultatif</span></h1><p class="sub">Lie ton compte pour accéder aux qualités HEVC / AV1 que Twitch te propose.</p><div class="grid">'
+  +'<div class="why"><b>Pourquoi lier un compte ?</b> Certaines qualités demandent un compte connecté. L’addon utilise ton compte uniquement pour demander la vidéo.</div>'
   +'<div class="note'+(st.tok?' ok':'')+'" id="acctNote"></div>'
   +'<div class="actv"><div class="actv-h"><b>Connexion par code</b><span class="tag">Expérimental</span></div><p>Comme sur une TV : tu reçois un code, tu l\'entres sur <b>twitch.tv/activate</b> et tu autorises. Aucun cookie à copier.</p><div id="actvBody"></div></div>'
   +'<button class="btn dg" id="tokDel" style="justify-self:start"'+(st.tok?'':' hidden')+'>Retirer le compte lié</button>'
   +'<details class="help"><summary>Méthode avancée : coller le cookie auth-token</summary><div class="url" style="margin-top:6px"><input type="password" id="tokIn" placeholder="Valeur du cookie auth-token" autocomplete="off" spellcheck="false"><button class="btn pr" id="tokBtn">Lier</button></div><ol><li>Sur Chrome ou Brave, ouvre twitch.tv et connecte-toi.</li><li>Appuie sur F12, puis ouvre l\'onglet « Application ».</li><li>À gauche : Cookies → https://www.twitch.tv.</li><li>Copie la valeur de la ligne <b>auth-token</b> et colle-la ci-dessus.</li></ol></details>'
-  +sw('hevc','Autoriser le 1440p (HEVC / AV1)','Demande à Twitch les qualités au-delà du 1080p. Il faut un compte lié, une chaîne qui diffuse en 1440p et un lecteur qui sait lire ce format. En cas de souci, coupe-le.')
+  +sw('hevc','Autoriser le 1440p / 4K (HEVC / AV1)','La qualité dépend de ce que Twitch propose pour la chaîne et de ce que ton appareil sait lire.')
   +'<span class="hint">🔒 Le jeton est vérifié auprès de Twitch, puis chiffré : il n\'est jamais affiché ni stocké en clair, et reste protégé par ton mot de passe. Il donne accès à ton compte : ne le partage avec personne.</span></div>';
  if(step===3)h='<h1>Affichage des sources</h1><p class="sub">Choisis comment les sources apparaissent dans la liste de Stremio quand tu ouvres un live. Tu pourras changer ça quand tu veux, sans réinstaller.</p><div class="grid">'
   +'<div class="row"><span class="lab">Style</span><div class="seg" id="fmt">'+SITE.fmts.map(f=>'<button data-v="'+f.id+'" aria-pressed="'+(st.fmt===f.id)+'" class="'+(st.fmt===f.id?'on':'')+'">'+esc(f.label)+'</button>').join('')+'</div><span class="hint" id="fmtDesc"></span><span class="cap">Aperçu dans Stremio</span><div class="prev" id="fmtPrev" aria-label="Aperçu dans Stremio"></div></div>'
   +'</div>';
  if(step===4)h='<h1>Options</h1><p class="sub">Réglages avancés. Les valeurs par défaut conviennent à la plupart des gens : change-les seulement si tu as un problème précis.</p><div class="grid">'
-  +sw('relay','Anti-pub','TwitchIO garde le flux Twitch tant qu’il est sans pub. Si une pub est détectée, il essaie d’abord le secours Twitch (Swap+), puis les relais si nécessaire.')
+  +modePicker()
   +sw('audio','Proposer « Audio seul »','Ajoute une source qui joue uniquement le son, sans la vidéo : pratique pour écouter un live en travaillant, ou pour économiser la connexion.')
-  +sw('vod','Sans aucune pub (≈ 30 s de retard)','Lit la rediffusion du live en cours, qui ne contient jamais de pub, au lieu du direct. Tu as environ 30 secondes de retard sur le direct (et sur le tchat). Si la chaîne n\'a pas de rediffusion ou qu\'elle est réservée aux abonnés, l\'addon revient au direct habituel.')
   +sw('pc','Mode ordinateur (Stremio PC)','À activer si Stremio sur ton ordinateur charge sans fin ou se fige. L\'addon nettoie les listes de lecture avant de les donner au lecteur du PC. Inutile sur TV et téléphone.')
   +'<div class=\"row\" id=\"segRow\"'+(st.pc?'':' style=\"display:none\"')+'><label class=\"lab\" for=\"seg\">Téléchargement de la vidéo</label><select id=\"seg\">'+SEGOPT().map(([v,l])=>'<option value=\"'+v+'\"'+(st.seg===v?' selected':'')+'>'+l+'</option>').join('')+'</select><span class=\"hint\" id=\"segDesc\"></span></div>'
   +'<div class=\"row\" id=\"akRow\"'+(st.pc&&st.seg==='addon'?'':' style=\"display:none\"')+'><label class=\"lab\" for=\"akey\">Clé d\'accès au serveur</label><input type=\"text\" id=\"akey\" maxlength=\"32\" placeholder=\"XXXX-XXXX-XXXX\" autocomplete=\"off\" spellcheck=\"false\" value=\"'+esc(st.akey)+'\" style=\"text-transform:uppercase;letter-spacing:.06em\"><span class=\"err\" id=\"e-akey\">Entre une clé d\'accès valide pour utiliser le serveur de l\'addon.</span><span class=\"hint\" id=\"akMsg\">Donnée par l\'administrateur de l\'addon.</span></div>'
   +'</div>';
- if(step===5&&!result){const L=[['Pseudo',st.pseudo||'—'],['Appareil',st.device||'—'],['Qualité max',st.cap?st.cap+'p':'Maximum'],['60 images/s',st.fps60?'Oui':'Non'],['Compte Twitch',st.tok?(st.acct||'Lié'):'Non'],['1440p',st.hevc?'Oui':'Non'],['Anti-pub',st.relay?'Oui':'Non'],['Mode ordinateur',st.pc?'Oui':'Non'],['Sans aucune pub (VOD)',st.vod?'Oui':'Non'],['Téléchargement vidéo',(SEGOPT().find(x=>x[0]===(st.pc?st.seg:'auto'))||['','Automatique'])[1]],['Affichage des sources',(SITE.fmts.find(x=>x.id===st.fmt)||{}).label||'Classique'],['Mot de passe',newPw?'Défini':(edit?'Inchangé':'—')]];
+ if(step===5&&!result){const L=[['Pseudo',st.pseudo||'—'],['Appareil',st.device||'—'],['Qualité max',effectiveCap()?effectiveCap()+'p':'Maximum'],['60 images/s',st.fps60?'Oui':'Non'],['Compte Twitch',st.tok?(st.acct||'Lié'):'Non'],['HEVC / AV1',st.hevc&&!['shadow','proxy'].includes(st.adMode)?'Oui':'Non'],['Anti-pub',SITE.adModes[st.adMode].label],['Mode ordinateur',st.pc?'Oui':'Non'],['Téléchargement vidéo',(SEGOPT().find(x=>x[0]===(st.pc?st.seg:'auto'))||['','Automatique'])[1]],['Affichage des sources',(SITE.fmts.find(x=>x.id===st.fmt)||{}).label||'Classique'],['Mot de passe',newPw?'Défini':(edit?'Inchangé':'—')]];
   h='<h1>'+(edit?'Tout est bon ?':'Dernière étape')+'</h1><p class="sub">Vérifie ton récapitulatif. Tu peux cliquer sur une étape en haut pour corriger quelque chose.</p><div class="sum">'+L.map((r,i)=>'<div style="animation-delay:'+(i*.04)+'s"><span>'+r[0]+'</span><b>'+esc(r[1])+'</b></div>').join('')+'</div>'
   +(edit?'<div class="why" style="margin-top:16px"><b>Enregistrer</b> met à jour ton addon <b>sans réinstallation</b> : relance simplement la chaîne dans Stremio.</div>':'<div class="why" style="margin-top:16px"><b>Ensuite ?</b> Tu obtiens un <b>lien à installer dans Stremio</b> (une seule fois) et un <b>identifiant</b> pour revenir modifier ton profil.</div>'+(persistent?'':'<div class="note w" style="margin-top:12px">Base de données non configurée : tu auras un lien classique, sans mot de passe, à réinstaller après chaque changement.</div>'))
   ;}
@@ -276,13 +283,13 @@ document.addEventListener('click',e=>{if(e.target.id==='logout'){SS.clear();loca
 const sessBanner=()=>{const o=SS.get();return o?'<div class="note ok">Session active : <b>'+esc(o.pseudo||'profil')+'</b> <button class="lnk" id="resume">Reprendre →</button></div>':''};
 const LOCK=!!(SITE.ann&&SITE.ann.lock);
 function welcomeHtml(){
- return '<div class="pane"><div class="eyebrow">Bienvenue</div><h1>'+esc(SITE.title)+' 👋</h1><div class="grid"><p style="color:var(--t2)">'+(SITE.text?esc(SITE.text):'Cet addon ajoute les <b>lives Twitch</b> dans Stremio. Tu choisis une chaîne en direct, elle se lance sur PC, TV ou téléphone, avec la qualité que tu veux (jusqu\'au 1440p) et <b>sans publicité</b> quand c\'est possible.')+'</p>'
+ return '<div class="pane"><div class="eyebrow">Bienvenue</div><h1>'+esc(SITE.title)+' 👋</h1><div class="grid"><p style="color:var(--t2)">'+(SITE.text?esc(SITE.text):'Cet addon ajoute les <b>lives Twitch</b> dans Stremio. Choisis ta qualité et ton mode anti-pub pour regarder sur PC, TV ou téléphone.')+'</p>'
  +'<div class="feat"><div class="spot"><b>📺 Dans Stremio</b>Un catalogue de lives, comme un film ou une série.</div><div class="spot"><b>🚫 Sans pub</b>Le flux est récupéré ailleurs pour éviter les écrans de pub.</div><div class="spot"><b>⚙️ À ta façon</b>Chaque personne a son profil et ses propres réglages.</div></div>'
  +'<div class="why"><b>Comment ça marche ?</b> Tu crées ton profil en 6 étapes (environ 2 minutes), tu l\'installes <b>une seule fois</b> dans Stremio, puis tu pourras toujours modifier tes réglages sans réinstaller.</div>'+(SITE.open?'':'<div class="note w">Les inscriptions sont fermées pour le moment. Si tu as déjà un profil, utilise l\'onglet <b>Se connecter</b>.</div>')+(LOCK?'':sessBanner())+'</div>'
  +'<div class="nav" style="justify-content:flex-end">'+(LOCK?'<button class="btn big" id="start" disabled>🔒 Configuration indisponible</button>':SITE.open?'<button class="btn pr big" id="start">Commencer →</button>':'')+'</div></div>';
 }
 async function enter(i,pw,r){
- id=i;curPw=pw;nopw=!!r.nopw;fresh=false;welcome=false;locked=false;Object.assign(st,r.cfg,{pseudo:r.pseudo});curSess=r.session||'';SS.set(id,curSess,r.pseudo);
+ id=i;curPw=pw;nopw=!!r.nopw;fresh=false;welcome=false;locked=false;readCfg(r.cfg,r.pseudo);curSess=r.session||'';SS.set(id,curSess,r.pseudo);
  try{localStorage.twprofile=JSON.stringify({id,pseudo:r.pseudo})}catch{}
  $('#tabs').classList.add('off');$('#mode').textContent='Modifier';$('#steps').classList.remove('off');foot();step=0;await show(body(),1);
 }
@@ -306,7 +313,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('.tab');if(t)setT
 async function doLogin(){
  const raw=$('#lid').value.trim(),pw=$('#lpw').value;
  const c=raw.match(/\/c\/([^/]+)\/([^/]+)\//);
- if(c){try{Object.assign(st,unb64(c[2]),{pseudo:clean(decodeURIComponent(c[1]))});legacy=true;toast('Ancien lien reconnu : crée ton nouveau profil avec tes réglages ✓');return setTab('create')}catch{}}
+ if(c){try{readCfg(unb64(c[2]),clean(decodeURIComponent(c[1])));legacy=true;toast('Ancien lien reconnu : crée ton nouveau profil avec tes réglages ✓');return setTab('create')}catch{}}
  const m=raw.match(/\/u\/([A-Za-z0-9_-]{16,40})/)||raw.match(/^([A-Za-z0-9_-]{16,40})$/);
  if(!m)return bad('lid','Identifiant non reconnu : colle le code complet ou ton lien.');
  const b=$('#login');b.disabled=true;b.innerHTML='<span class="sp2"></span> Connexion…';
@@ -330,7 +337,7 @@ async function show(html,dir=1){
 }
 
 let verify=null;
-const VROWS=()=>[['link','Lecture du lien','En attente…'],['srv','Connexion au serveur','En attente…'],['cfg','Lecture de ta configuration','En attente…'],['tw','Accès à Twitch','En attente…']].concat(st.relay?[['rel','Relais de secours','En attente…']]:[],st.tok?[['acc','Compte Twitch lié','En attente…']]:[],[['cat','Catalogues Stremio','En attente…']]);
+const VROWS=()=>[['link','Lecture du lien','En attente…'],['srv','Connexion au serveur','En attente…'],['cfg','Lecture de ta configuration','En attente…'],['tw','Accès à Twitch','En attente…']].concat(usesRelays()?[['rel','Disponibilité des relais','En attente…']]:[],st.tok?[['acc','Compte Twitch lié','En attente…']]:[],[['cat','Catalogues Stremio','En attente…']]);
 function verifyHtml(){
  const rows=verify.rows.map((r,i)=>'<div class="vr '+r.s+'" id="vr-'+r.k+'" style="animation-delay:'+(i*.05)+'s"><span class="ix">'+String(i+1).padStart(2,'0')+'</span><span class="ic">'+(r.s==='ok'?'✓':r.s==='ko'?'✕':r.s==='warn'?'!':r.s==='run'?'<span class="sp2"></span>':'·')+'</span><div class="tx"><b>'+r.t+'</b><span>'+esc(r.d)+'</span></div><span class="tg2">'+({wait:'',run:'EN COURS',ok:'OK',warn:'ATTENTION',ko:'ÉCHEC'})[r.s]+'</span></div>').join('');
  const fin=verify.done,ko=verify.rows.some(r=>r.s==='ko'),st0=vStat();
@@ -358,7 +365,7 @@ async function runVerify(){
  try{const r=await fetch(link,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);man=await r.json();vset('srv','ok',(man.name||'Addon')+' v'+(man.version||'?')+' répond ('+Math.round(performance.now()-t0)+' ms).')}catch(e){vset('srv','ko','Le serveur ne répond pas ('+e.message+').')}
  await nap();if(!alive())return;
  vset('cfg','run','Lecture du profil…');await nap();
- if(man&&Array.isArray(man.catalogs)){vset('cfg','ok','Profil « '+(st.pseudo||'?')+' » · qualité '+(st.cap?st.cap+'p max':'maximum')+' · '+(st.relay?'relais actifs':'flux officiel')+(st.pc?' · mode ordinateur':'')+'.')}else vset('cfg','ko','Manifeste illisible.');
+ if(man&&Array.isArray(man.catalogs)){vset('cfg','ok','Profil « '+(st.pseudo||'?')+' » · qualité '+(effectiveCap()?effectiveCap()+'p max':'maximum')+' · '+SITE.adModes[st.adMode].label+(st.pc?' · mode ordinateur':'')+'.')}else vset('cfg','ko','Manifeste illisible.');
  if(!alive())return;
  vset('tw','run','Interrogation de Twitch…');
  try{const r=await fetch(link.replace(/manifest\.json$/,'check'),{cache:'no-store'});chk=await r.json()}catch(e){chk=null}
@@ -368,7 +375,7 @@ async function runVerify(){
  else if(chk.twitch&&chk.twitch.ok)vset('tw','ok','Twitch répond ('+chk.twitch.ms+' ms)'+(chk.twitch.n?' · '+chk.twitch.n+' lives lus.':'.'));
  else vset('tw','ko','Twitch ne répond pas : '+((chk.twitch&&chk.twitch.err)||'erreur inconnue')+'.');
  await nap();if(!alive())return;
- if(st.relay){vset('rel','run','Test des relais…');await nap();
+ if(usesRelays()){vset('rel','run','Test des relais…');await nap();
   if(!chk||!chk.relais)vset('rel','warn','Relais coupés par le propriétaire : flux officiel (avec pubs).');
   else if(chk.relais.ok&&chk.relais.sansLive)vset('rel','ok',chk.relais.total+' relais configurés (test en direct impossible : aucun live trouvé à l\'instant).');
   else if(chk.relais.ok)vset('rel','ok','Relais « '+chk.relais.nom+' » opérationnel ('+chk.relais.ms+' ms, '+chk.relais.total+' disponibles).');
@@ -422,6 +429,7 @@ function bind(){
  $('#vback')&&($('#vback').onclick=()=>go(5,true));$('#vretry')&&($('#vretry').onclick=()=>runVerify());$('#vnext')&&($('#vnext').onclick=async()=>{verify.ok=true;await show(body(),1)});
  $('#back')&&($('#back').onclick=()=>go(step-1));$('#next')&&($('#next').onclick=()=>go(step+1));$('#go')&&($('#go').onclick=save);
  $$('[data-t]',el=>{const t=()=>setSw(el.dataset.t,!st[el.dataset.t]);el.onclick=t;el.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();t()}}});
+ $$('input[name="adMode"]',el=>{el.onchange=()=>{if(el.checked){st.adMode=el.value;st.relay=el.value!=='direct'}}});
  $$('[data-eye]',b=>b.onclick=()=>{const i=$('#'+b.dataset.eye);i.type=i.type==='password'?'text':'password'});
  const unbad=e=>{e.target.classList.remove('bad');const er=$('#e-'+e.target.id);er&&er.classList.remove('show')};
  $$('input',i=>i.addEventListener('input',unbad));
@@ -469,7 +477,7 @@ async function actvStart(){const b=$('#actvBody');if(!b)return;actvStop();b.inne
   if(p.ok){st.tok=p.sealed;st.acct=p.login||'';st.hevc=true;acct();setSw('hevc',true);toast('Compte lié : '+(p.login||'ok'));actvIdle();return}
   actvIdle(p.error||'Échec de la connexion')};
  actvT=setTimeout(poll,wait)}
-function acct(){const n=$('#acctNote');if(!n)return;n.className='note'+(st.tok?' ok':'');n.innerHTML=st.tok?'Compte lié'+(st.acct?' : <b>'+esc(st.acct)+'</b>':'')+'.':'Aucun compte lié : le 1440p ne sera pas proposé.';const d=$('#tokDel');if(d)d.hidden=!st.tok}
+function acct(){const n=$('#acctNote');if(!n)return;n.className='note'+(st.tok?' ok':'');n.innerHTML=st.tok?'Compte lié'+(st.acct?' : <b>'+esc(st.acct)+'</b>':'')+'.':'Aucun compte lié. Certaines qualités peuvent être indisponibles.';const d=$('#tokDel');if(d)d.hidden=!st.tok}
 $('#steps').onclick=e=>{const b=e.target.closest('[data-s]');if(b)go(+b.dataset.s)};
 document.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.target.tagName==='BUTTON'||(e.target.dataset&&e.target.dataset.t)||e.target.tagName==='SUMMARY'||e.target.id==='tokIn'||e.target.id==='pwo'||locked||result)return;const n=$('#next');if(n)n.click();else if($('#go'))$('#go').click();else if($('#login'))$('#login').click()});
 const annHash=a=>{let h=0;for(const c of (a.type+'|'+a.title+'|'+a.text))h=(h*31+c.charCodeAt(0))|0;return'tio_ann_'+h};
@@ -483,8 +491,8 @@ const annHash=a=>{let h=0;for(const c of (a.type+'|'+a.title+'|'+a.text))h=(h*31
    if(!p.ok){await show('<div class="pane"><h1>Profil introuvable</h1><p class="sub">Ce lien de configuration n\'existe pas. <a class="lnk" href="/config">Créer un nouveau lien</a></p></div>');return}
    id=m[1];$('#mode').textContent='Modifier';
    if(p.locked){const o=SS.get();if(o&&o.id===m[1]){const r=await api('/api/profile',{id:o.id,action:'open',session:o.sess});if(r.ok){moveInd();return enter(o.id,'',r)}SS.clear()}locked=true;$('#tabs').classList.add('off');await show(lockHtml());return}
-   nopw=true;Object.assign(st,p.cfg,{pseudo:p.pseudo});
-  }else if(c){try{Object.assign(st,unb64(c[2]),{pseudo:clean(decodeURIComponent(c[1]))});legacy=true;$('#mode').textContent='Migration'}catch{}}
+   nopw=true;readCfg(p.cfg,p.pseudo);
+  }else if(c){try{readCfg(unb64(c[2]),clean(decodeURIComponent(c[1])));legacy=true;$('#mode').textContent='Migration'}catch{}}
  }catch{}
  if(id)$('#tabs').classList.add('off');moveInd();document.fonts&&document.fonts.ready.then(moveInd);
  if(location.hash==='#connexion'){tabs('login');await show(loginHtml());return}
