@@ -26,7 +26,7 @@ Un addon auto-hébergé : catalogues de lives, rediffusions, flux sans pub, qual
 |---|---|
 | 📺 **Lives dans Stremio** | Catalogues *Lives par jeu*, *Lives en français*, recherche de chaînes. Avec un compte Twitch lié : *Mes chaînes suivies*. |
 | 📼 **Rediffusions** | Catalogues *Rediffusions* et *Mes rediffusions*, avec durée, date et jeu dans la description. |
-| 🚫 **Flux sans pub** | Relais interrogés côté serveur, repli automatique sur le flux officiel. |
+| 🚫 **Anti-pub** | Si une pub est détectée, TwitchIO essaie d'abord un flux de secours Twitch (façon Swap+), puis les relais si le secours échoue ou tarde à répondre. |
 | 🎚️ **Qualité réglable** | Plafond de qualité, 60 i/s, 1440p avec ton compte Twitch, nombre de qualités fixes, audio seul. |
 | 🧩 **Affichage des sources** | Quatre présentations dans Stremio : Classique, Compact, Détaillé, Sans emoji. |
 | 🖥️ **Mode ordinateur** | Réglages pour Stremio PC et Nuvio (lecteurs mpv/ffmpeg), dont une seule piste audio. |
@@ -47,7 +47,7 @@ flowchart TB
     T[("Twitch")]
     S -->|"1 · catalogues et sources"| A
     A -->|"GraphQL, API"| T
-    A -.->|"liste de lecture sans pub"| R
+    A -.->|"seulement en repli"| R
     S ==>|"2 · listes de lecture et morceaux<br/>(mpv/ffmpeg, mode Cloudflare)"| W
     W -->|"CDN vidéo"| T
     S -.->|"mode Direct : chez Twitch"| T

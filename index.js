@@ -296,15 +296,20 @@ async function relayReport(login) {
   const direct = await liveStream(login).then(async d => d.offline ? { hors_ligne: true } : { officiel: await inspect({ text: await fetch(d.url, { headers: { 'User-Agent': UA } }).then(x => x.text()), url: d.url }) }, e => ({ officiel_erreur: e.message }));
   return { chaine: login, relais_valides: rows.filter(r => r.ok).length, sur: rows.length, flux_officiel: direct, detail: rows.filter(r => r.ok).concat(rows.filter(r => !r.ok).map(r => ({ relais: r.relais, ok: false, erreur: r.erreur }))) };
 }
-// Aucun relais ne répond : si le flux officiel contient des pubs, on redemande la chaîne à Twitch comme un autre lecteur (intégré, popout, autoplay), qui n'en a souvent pas.
-// Méthode inspirée du script Twitch HLS Proxy / TwitchAdSolutions. BACKUP_ADFREE=0 pour désactiver. Résultat de même forme qu'un relais : { name, url, text, ms }.
+// Secours façon Swap+ : si le flux principal est inutilisable ou annonce une pub, on essaie les autres lecteurs Twitch.
 const AD_RE = /stitched-ad|twitch-stitched|X-TV-TWITCH-AD|#EXTINF:[\d.]+,\s*(?:Amazon|Adform|DCM)\b|#EXT-X-SCTE35|CUE-OUT|^https?:\/\/\S*(?:\/adsquared\/|\/_404\/|\/processing)/im; // marqueurs du script Twitch Guard 1.16.2 (pas twitch-maf-ad : pub latérale, sans effet sur la vidéo)
 const AD_SEG_RE = /#EXTINF:[\d.]+,\s*(?:Amazon|Adform|DCM)\b|^https?:\/\/\S*(?:\/adsquared\/|\/_404\/|\/processing)/im; // morceaux de pub présents dans la liste (≠ simple annonce : balise DATERANGE posée ~2 s avant)
-async function masterHasAds(r) { // une qualité de la liste principale : sa liste de segments contient-elle une pub ?
+const isPlayableMedia = r => r.ok && r.text.startsWith('#EXTM3U') && r.text.includes('#EXTINF:');
+function requireCleanMedia(r) {
+  if (!isPlayableMedia(r)) throw new Error('flux indisponible');
+  if (AD_RE.test(r.text)) throw Object.assign(new Error('pub détectée'), { ads: true });
+}
+async function cleanMaster(r) { // valide la liste de segments d'une qualité vidéo avant de retenir la source
   const v = variantsOf(absolutize(r.text, r.url)).filter(x => !x.audio).pop();
-  if (!v) return false;
-  const t = await fetch(v.url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(3000) }).then(x => x.text());
-  return AD_RE.test(t);
+  if (!v) throw new Error('qualité absente');
+  const res = await fetch(v.url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(3000) });
+  requireCleanMedia({ ok: res.ok, text: await res.text() });
+  return r;
 }
 const SHADOW_HD = [ // sources « ombre » 1080p (H.264) de Twitch Guard 1.15.2 : web et Android (identifiant d'application Android, comme XtraPlus)
   { label: 'frontpage', type: 'frontpage', platform: 'web' },
@@ -314,58 +319,94 @@ const SHADOW_HD = [ // sources « ombre » 1080p (H.264) de Twitch Guard 1.15.2 
   { label: 'embed', type: 'embed', platform: 'web' },
 ];
 const backupGood = new Map(); // chaîne → { type, exp } : type de lecteur de secours qui a donné un flux sans pub
-async function backupSource(login) {
-  if (process.env.BACKUP_ADFREE === '0') return null;
+async function backupSource(login, select, signal) {
   const t0 = Date.now();
-  try {
-    const off = await liveOnce(login, 'site', null);
-    if (off.offline || !(await masterHasAds(off))) return null; // pas de pub sur le flux officiel : on le garde
-  } catch { return null; }
+  const inspect = async (label, type, r) => {
+    signal.throwIfAborted();
+    if (r.offline || !isMaster(r.text)) throw new Error('flux indisponible');
+    const source = { name: 'Secours ' + label, url: r.url, text: r.text, ms: Date.now() - t0 };
+    return { label, type, value: await select(source) };
+  };
   // Sources 1080p60 sondées EN PARALLÈLE sur usher v2 (Twitch Guard 1.15.2 / 1.15.3 : ~0,5 s au lieu d'enchaîner les essais) ; la première sans pub gagne.
   const hdTry = async c => {
     const tk = await accessToken(login, c.type, c.cid || GQL_CLIENT_ID, { persisted: true, platform: c.platform, ua: c.ua });
+    signal.throwIfAborted();
     const r = await liveOnce(login, c.type, { _exact: 1, allow_source: 'true', allow_audio_only: 'true', fast_bread: 'true', include_unavailable: 'true', multigroup_video: 'false', platform: c.platform, playlist_include_framerate: 'true', supported_codecs: 'avc1' }, tk, true);
-    if (r.offline || !isMaster(r.text) || await masterHasAds(r)) throw new Error('pub ou indisponible');
-    return { c, r };
+    return inspect(c.label, c.type, r);
   };
+  let winner;
   try {
-    const { c, r } = await Promise.any(SHADOW_HD.map(hdTry));
-    store.incr('backup|' + c.label);
-    backupGood.set(login, { type: c.type, exp: Date.now() + 30 * 60000 }); if (backupGood.size > 200) backupGood.clear();
-    return { name: 'Secours ' + c.label, url: r.url, text: r.text, ms: Date.now() - t0 };
-  } catch { /* aucune source HD sans pub : on passe aux types un par un */ }
-  const g0 = backupGood.get(login), good = g0 && g0.exp > Date.now() ? g0.type : null, types = ['autoplay', 'embed', 'popout', 'frontpage', 'thunderdome', 'picture-by-picture'].sort((a, b) => (b === good) - (a === good)); // le dernier type sans pub pour cette chaîne d'abord
-  for (const type of types) {
-    try {
-      const tk = await accessToken(login, type, GQL_CLIENT_ID, type === 'autoplay' ? { persisted: true, platform: 'android' } : ['frontpage', 'thunderdome', 'picture-by-picture'].includes(type) ? { persisted: true, platform: 'web' } : {}); // frontpage / thunderdome / picture-by-picture : types de l'ombre « Swap+ » de Twitch Guard
-      const r = await liveOnce(login, type, { player_type: type }, tk);
-      if (r.offline || !isMaster(r.text) || await masterHasAds(r)) continue;
-      store.incr('backup|' + type);
-      backupGood.set(login, { type, exp: Date.now() + 30 * 60000 }); if (backupGood.size > 200) backupGood.clear();
-      return { name: 'Secours ' + type, url: r.url, text: r.text, ms: Date.now() - t0 };
-    } catch { /* type suivant */ }
+    winner = await Promise.any(SHADOW_HD.map(hdTry));
+  } catch { // aucune source HD propre : on essaie les formats habituels dans le temps restant
+    const cached = backupGood.get(login), good = cached && cached.exp > Date.now() ? cached.type : null;
+    const types = ['autoplay', 'embed', 'popout', 'frontpage', 'thunderdome', 'picture-by-picture'].sort((a, b) => (b === good) - (a === good));
+    for (const type of types) {
+      if (signal.aborted) return null;
+      try {
+        const tk = await accessToken(login, type, GQL_CLIENT_ID, type === 'autoplay' ? { persisted: true, platform: 'android' } : ['frontpage', 'thunderdome', 'picture-by-picture'].includes(type) ? { persisted: true, platform: 'web' } : {});
+        signal.throwIfAborted();
+        const r = await liveOnce(login, type, { player_type: type }, tk);
+        winner = await inspect(type, type, r);
+        break;
+      } catch { /* type suivant */ }
+    }
   }
-  return null;
+  if (!winner || signal.aborted) return null;
+  store.incr('backup|' + winner.label);
+  backupGood.set(login, { type: winner.type, exp: Date.now() + 30 * 60000 });
+  if (backupGood.size > 200) backupGood.clear();
+  return winner.value;
+}
+const SWAP_WAIT_MS = 2500;
+async function preferredBackup(login, select) {
+  if (process.env.BACKUP_ADFREE === '0') return null;
+  const ctl = new AbortController();
+  let timer;
+  try {
+    return await Promise.race([
+      backupSource(login, select, ctl.signal),
+      new Promise(resolve => { timer = setTimeout(() => resolve(null), SWAP_WAIT_MS); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    ctl.abort();
+  }
+}
+async function firstProxy(login, hevc, select) {
+  const all = new AbortController();
+  try {
+    const { source, value } = await Promise.any(proxyList().filter(px => !isBanned(login, px.name)).map(async px => {
+      const source = await askProxy(px, login, all.signal, hevc);
+      try { return { source, value: await select(source) }; }
+      catch (e) { if (e.ads) store.incr('r|' + source.name + '|ads'); throw e; }
+    }));
+    store.incr('r|' + source.name + '|win');
+    return value;
+  } catch { return null; }
+  finally { all.abort(); }
 }
 const proxyCache = new Map();
-async function bestProxy(login, hevc) { // le relais valide le plus rapide (les autres requêtes sont annulées)
-  const key = login + (hevc ? '+' : ''), c = proxyCache.get(key);
-  if (c && c.exp > Date.now()) return c.v;
-  const all = new AbortController();
-  let v = null;
-  try { v = await Promise.any(proxyList().filter(px => !isBanned(login, px.name)).map(px => askProxy(px, login, all.signal, hevc))); } catch { v = null; }
-  all.abort();
-  if (!v && FEAT.relays !== false) v = await backupSource(login).catch(() => null); // aucun relais : flux « secours » sans pub si le flux officiel en contient
-  else if (v && FEAT.relays !== false && process.env.BACKUP_ADFREE !== '0' && await masterHasAds(v).catch(() => false)) {
-    // un relais répond mais sa liste de lecture contient elle-même une pub : on passe au flux « secours » (embed, popout, autoplay),
-    // ou au flux officiel (null) s'il n'y a pas mieux, plutôt que de servir la pub du relais
-    store.incr('r|' + v.name + '|ads');
-    v = await backupSource(login).catch(() => null);
-  }
-  if (v) store.incr('r|' + v.name + '|win');
+async function bestProxy(login, hevc) {
+  const key = login + (hevc ? '+' : ''), cached = proxyCache.get(key);
+  if (cached && cached.exp > Date.now()) return cached.p;
+  const entry = { p: firstProxy(login, hevc, cleanMaster), exp: Infinity };
   if (proxyCache.size > 200) proxyCache.clear();
-  proxyCache.set(key, { v, exp: Date.now() + (v ? 15000 : 5000) });
-  return v;
+  proxyCache.set(key, entry);
+  const winner = await entry.p;
+  entry.exp = Date.now() + (winner ? 15000 : 5000);
+  return winner;
+}
+async function liveAlternative(login, hevc, primary) {
+  if (FEAT.relays === false || primary?.offline) return null;
+  if (primary && await cleanMaster(primary).catch(() => null)) return null;
+  return await preferredBackup(login, cleanMaster) || bestProxy(login, hevc);
+}
+async function selectLiveSource(login, cfg, auth) {
+  let primary, error;
+  try { primary = await liveStream(login, cfg.hevc, auth); } catch (e) { error = e; }
+  const alternate = cfg.relay ? await liveAlternative(login, cfg.hevc, primary) : null;
+  if (!primary && !alternate) throw error;
+  return { primary, alternate };
 }
 // adresses relatives de la liste de lecture -> absolues (le lecteur ne contacte alors jamais le relais lui-même)
 function absolutize(text, base) {
@@ -1006,10 +1047,9 @@ async function vodToken(id, cid = GQL_CLIENT_ID, playerType = 'site', oauth = nu
 }
 // Plusieurs variantes en parallèle (identifiant client, type de lecteur, adresse usher) : on garde la première qui répond.
 const VOD_TRIES = [{ cid: GQL_CLIENT_ID, pt: 'site', path: '/vod/' }, { cid: GQL_CLIENT_ID, pt: 'site', path: '/vod/v2/' }, { cid: GQL_CLIENT_ID, pt: 'embed', path: '/vod/' }, { cid: TV_ID, pt: 'site', path: '/vod/' }, { cid: ANDROID_ID, pt: 'site', path: '/vod/' }];
-// ---- Pub apparue EN COURS de live : la liste de segments d'une qualité contient une pub → on sert la même qualité venant d'un relais ou d'un lecteur de secours sans pub
-// (même idée que le script Twitch HLS Proxy / TTV LOL PRO : « repli si le flux servi contient une pub »). MIDAD=0 pour couper.
+// ---- Pendant une pub, on essaie le secours Twitch en premier puis les relais. MIDAD=0 pour couper.
 const swapCache = new Map(); // chaîne|hauteur|débit → { p: promesse de l'adresse sans pub, exp }
-const isCleanMedia = r => r.ok && r.text.startsWith('#EXTM3U') && r.text.includes('#EXTINF:') && !AD_RE.test(r.text);
+const isCleanMedia = r => isPlayableMedia(r) && !AD_RE.test(r.text);
 const liveAdReturn = createLiveAdReturn(fetchPlaylist, isCleanMedia);
 const closestVariant = (text, base, live) => {
   const vs = variantsOf(absolutize(text, base)).filter(v => !v.audio);
@@ -1018,18 +1058,15 @@ const closestVariant = (text, base, live) => {
 async function cleanMediaFrom(src, live) { // une source (liste principale) → l'adresse de la liste de segments de cette qualité, si elle est sans pub
   const v = src && isMaster(src.text) ? closestVariant(src.text, src.url, live) : null;
   if (!v) throw new Error('qualité absente');
-  const r = await fetchPlaylist(v.url);
-  if (!isCleanMedia(r)) throw new Error('pub ou indisponible');
+  requireCleanMedia(await fetchPlaylist(v.url));
   return v.url;
 }
 async function findAdFree(live) {
   const login = live.login;
-  const tries = [
-    ...proxyList().filter(px => !isBanned(login, px.name)).map(px => () => askProxy(px, login, null, false).then(v => cleanMediaFrom(v, live))), // tous les relais en parallèle
-    () => backupSource(login).then(b => cleanMediaFrom(b, live)), // lecteurs de secours (embed, popout, autoplay)
-    () => liveOnce(login, 'site', null).then(o => cleanMediaFrom(o, live)), // le flux officiel, s'il est redevenu propre
-  ];
-  const url = await Promise.any(tries.map(f => f()));
+  const select = source => cleanMediaFrom(source, live);
+  const url = await preferredBackup(login, select)
+    || await firstProxy(login, false, select)
+    || await liveOnce(login, 'site', null).then(select);
   store.incr('midad_swap');
   return url;
 }
@@ -1414,11 +1451,11 @@ async function checkStream(login, c, u, dev, auth) {
   step('Twitch', true, live.variants.length + ' qualités');
   if (auth) step('Compte Twitch', !!(live.compte && live.compte.connecte), live.compte && live.compte.connecte ? 'lié · qualité maximale accordée : ' + live.compte.resolution : 'jeton refusé ou expiré : relie ton compte');
   else if (c.hevc) step('Compte Twitch', false, 'aucun compte lié : lie ton compte sur /config pour obtenir le 1440p');
-  const b = c.relay ? await bestProxy(login, c.hevc) : null;
-  step('Relais', !!b || !c.relay, b ? b.name + ' (' + b.ms + ' ms)' : c.relay ? 'aucun relais ne répond, flux officiel utilisé' : 'désactivés dans tes réglages');
+  const b = c.relay ? await liveAlternative(login, c.hevc, live) : null;
+  step('Source', true, b ? b.name + ' (' + b.ms + ' ms)' : 'Flux Twitch');
   step('Qualités (officiel)', true, live.variants.filter(v => !v.audio).sort(byQuality).map(v => v.name).join(', ') || 'aucune');
   if (live.essais) step('Essais 1440p', live.essais.some(x => /^(14|21|28|43)\d\dp$/.test(x)), 'meilleure demande : n°' + (live.essai || '–') + ' · ' + live.essais.map((x, i) => (i + 1) + '=' + x).join(', '));
-  if (b) step('Qualités (relais)', true, variantsOf(absolutize(b.text, b.url)).filter(v => !v.audio).sort(byQuality).map(v => v.name).join(', '));
+  if (b) step('Qualités (secours)', true, variantsOf(absolutize(b.text, b.url)).filter(v => !v.audio).sort(byQuality).map(v => v.name).join(', '));
   let mtxt;
   try { mtxt = b ? mergedMaster(b, live, c) : await fetch(live.url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) }).then(r => r.text()); } catch (e) { step('Liste principale', false, e.message); return finish('bloque', 'Impossible de lire la liste de lecture : ' + e.message); }
   const vars = variantsOf(cfgLib.filterMaster(mtxt, c)).filter(v => !v.audio).sort(byQuality);
@@ -1486,8 +1523,7 @@ async function checkStream(login, c, u, dev, auth) {
   if (sm === 'worker' && !tailleOk) conseils.push('Le Worker Cloudflare ne renvoie pas la taille des segments : ' + ((wl && wl.err) || 'vérifie SEGMENTS_ORIGIN et le SECRET du Worker (dashboard › Vidéo)') + '.');
   if (ttfbMax > 1500) conseils.push('Le premier octet met ' + ttfbMax + ' ms à arriver : la latence vers ' + host + ' est élevée (réseau ou région du serveur).');
   if (pollMax > 2000) conseils.push('Un appel à la liste de lecture a pris ' + pollMax + ' ms : le serveur ou le réseau est lent à interroger Twitch.');
-  if (ads) conseils.push(c.relay ? 'Des pubs sont présentes malgré le relais : le relais utilisé n\'a pas filtré ce flux, essaie un autre relais.' : 'Des pubs sont présentes : active « Relais sans publicité » dans les réglages.');
-  if (c.relay && !b) conseils.push('Aucun relais ne répond : le flux officiel est utilisé (avec pubs possibles). Voir l\'onglet Relais.');
+  if (ads) conseils.push(c.relay ? 'Des pubs sont présentes dans le flux testé. Consulte la disponibilité des relais dans le dashboard.' : 'Active « Anti-pub » dans les réglages pour essayer le secours Twitch et les relais.');
   if (c.hevc && !auth) conseils.push('Le 1440p est demandé mais aucun compte n\'est lié : lie ton compte dans Paramètres › Compte Twitch.');
   else if (c.hevc && live.compte && live.compte.connecte && !live.variants.some(x => x.h >= 1440)) conseils.push('Compte lié, mais cette chaîne ne diffuse pas en 1440p (ou le lecteur ne le propose pas) : essaie une chaîne qui diffuse en 1440p.');
   out.mesures = { qualite: v.name, hote: host, segments_ms: dls.map(d => d.ms), duree_s: +segDur.toFixed(1), debit_kbps: kbps, debit_annonce_kbps: annonce || undefined, marge_debit: marge ? +marge.toFixed(2) : undefined, ratio_segment: +ratio.toFixed(2), premier_octet_ms: ttfbMax, liste_ms: pollMs, liste_max_ms: pollMax, segments_avance: avance, segments_attendus: +attendu.toFixed(1), content_length: !sansLongueur, chunked: fragmente, chemin: sm, taille_ok: tailleOk, pubs: ads, discontinuites: disc, cible_s: target || undefined };
@@ -1541,7 +1577,13 @@ async function segmentsInfo() { // onglet « Vidéo » du dashboard : le Worker 
   return { origin, worker, mix: await akeys.mix(), addonAllowed: segAddonOk(), env: { proxy: process.env.TWITCH_SEGMENTS_PROXY ?? '', debug: process.env.DEBUG_HTTP === '1', sealed: sealLib.available() }, cf: await cfUsage() };
 }
 // veille des pubs (onglet Pub du dashboard) : suit quelques chaînes comme un lecteur et alerte si le flux servi contient une pub
-const adwatch = createAdwatch({ pick: login => bestProxy(login, false), official: login => liveOnce(login, 'site', null), variantsOf, absolutize, UA });
+const adwatch = createAdwatch({
+  pick: async login => {
+    const { primary, alternate } = await selectLiveSource(login, { relay: true }, null);
+    return alternate || (primary.offline ? null : { ...primary, name: 'Flux Twitch' });
+  },
+  official: login => liveOnce(login, 'site', null), variantsOf, absolutize, UA,
+});
 const kickRoute = makeKick({ send, json });
 const adminRoute = makeAdmin({ adwatch, pwHash: pw => pwHash(pw), send, json, relayReport, probe, segments: segmentsInfo, akeys, check: async (login, c, u) => { const n = cfgLib.normalize(c || {}); return checkStream(login, n, u || 'admin', 'admin', n.hevc ? await ownerToken() : null); }, account, alerts, config: () => ({
   relais: allProxies(),
@@ -2021,7 +2063,7 @@ async function handler(req, res) {
       return relaySegment(req, res, u, akChk.id);
     }
 
-    if (seg[0] === 'p' && seg[1]) { // liste de lecture « sans pub » : récupérée côté serveur auprès d'un relais, puis servie au lecteur
+    if (seg[0] === 'p' && seg[1]) { // sélectionne la source de lecture automatique
       const login = strip(seg[1]).replace(/\.m3u8$/, '').toLowerCase();
       if (!LOGIN_RE.test(login)) return send(res, 400, 'text/plain; charset=utf-8', 'Nom de chaîne invalide');
       if (alertCatalog && !alertCatalog.logins.includes(login)) return send(res, 404, 'text/plain', 'Chaîne non surveillée');
@@ -2037,14 +2079,12 @@ async function handler(req, res) {
           }
         } catch (e) { store.incr('vodlive_repli'); }
       }
-      const [b, lv] = await Promise.all([cfg.relay ? bestProxy(login, cfg.hevc) : null, cfg.hevc && cfg.relay ? liveStream(login, true, auth).catch(() => null) : null]);
+      const { primary, alternate } = await selectLiveSource(login, cfg, auth);
       store.incr('play'); store.top(login); store.user(pseudo, { ch: login, dev: cfg.device }); store.incr('seg_' + sm); store.incr('d:' + store.day() + ':seg_' + sm);
-      store.log({ k: 'play', u: pseudo || undefined, ch: login, seg: sm, lecteur: String(req.headers['user-agent'] || '').slice(0, 40) || undefined, relais: b ? b.name : cfg.relay ? 'officiel (repli)' : 'officiel (relais coupés)', ms: Date.now() - t0, appareil: cfg.device || undefined, dev });
-      if (b) return send(res, 200, 'application/vnd.apple.mpegurl', fin(cfgLib.filterMaster(mergedMaster(b, lv, cfg), cfg)), { 'Cache-Control': 'no-store', 'X-Relais': b.name });
-      const s = await liveStream(login, cfg.hevc, auth); // aucun relais : flux officiel, servi par nous pour appliquer le plafond de qualité
-      if (s.offline) return send(res, 404, 'text/plain; charset=utf-8', 'Chaîne hors ligne');
-      const o = await fetch(s.url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) }).then(r => r.text());
-      return send(res, 200, 'application/vnd.apple.mpegurl', fin(cfgLib.filterMaster(o, cfg)), { 'Cache-Control': 'no-store' });
+      store.log({ k: 'play', u: pseudo || undefined, ch: login, seg: sm, lecteur: String(req.headers['user-agent'] || '').slice(0, 40) || undefined, relais: alternate?.name || 'officiel', ms: Date.now() - t0, appareil: cfg.device || undefined, dev });
+      if (primary?.offline) return send(res, 404, 'text/plain; charset=utf-8', 'Chaîne hors ligne');
+      const master = alternate ? mergedMaster(alternate, primary, cfg) : absolutize(primary.text, primary.url);
+      return send(res, 200, 'application/vnd.apple.mpegurl', fin(cfgLib.filterMaster(master, cfg)), { 'Cache-Control': 'no-store', ...(alternate && { 'X-Relais': alternate.name }) });
     }
     if (seg[0] === 'relais' && seg[1]) { // diagnostic : quels relais répondent depuis ce PC ?
       const login = seg[1].toLowerCase();
@@ -2231,13 +2271,12 @@ async function handler(req, res) {
       const login = strip(seg[2]).replace(/^twitch:/, '').toLowerCase();
       if (!LOGIN_RE.test(login)) return json(res, { streams: [] });
       if (F.maint) return maint();
-      const [s, b, info] = await Promise.all([liveStream(login, cfg.hevc, auth), cfg.relay ? bestProxy(login, cfg.hevc) : null, Promise.race([channelInfo(login), new Promise(r => setTimeout(() => r(null), 1500))])]);
+      const [{ primary: s, alternate: b }, info] = await Promise.all([selectLiveSource(login, cfg, auth), Promise.race([channelInfo(login), new Promise(r => setTimeout(() => r(null), 1500))])]);
       store.incr('stream'); store.incr('d:' + store.day() + ':stream'); store.user(pseudo, { ch: login, dev: cfg.device });
       const who = { u: pseudo || undefined, appareil: cfg.device || undefined, dev };
-      if (s.offline) { store.incr('stream_offline'); store.log({ k: 'stream', ...who, ch: login, etat: 'hors ligne', ms: Date.now() - t0 }); return json(res, { streams: [] }); }
+      if (s?.offline) { store.incr('stream_offline'); store.log({ k: 'stream', ...who, ch: login, etat: 'hors ligne', ms: Date.now() - t0 }); return json(res, { streams: [] }); }
       store.incr(b ? 'stream_relay' : 'stream_official'); store.top(login);
-      store.log({ k: 'stream', ...who, ch: login, relais: b ? b.name : cfg.relay ? 'aucun (officiel)' : 'coupés (officiel)', relais_ms: b ? b.ms : undefined, ms: Date.now() - t0, plafond: cfg.cap || undefined });
-      // Un relais répond : tous les flux passent par lui (sans pub). Sinon : flux officiel.
+      store.log({ k: 'stream', ...who, ch: login, relais: b?.name || 'officiel', relais_ms: b?.ms, ms: Date.now() - t0, plafond: cfg.cap || undefined });
       const vars = b ? variantsOf(mergedMaster(b, s, cfg)) : s.variants;
       const relayUrls = b ? new Set(variantsOf(absolutize(b.text, b.url)).map(v => v.url)) : null;
       const video = vars.filter(v => !v.audio && cfgLib.keepVariant(v, cfg)).sort(byQuality);
