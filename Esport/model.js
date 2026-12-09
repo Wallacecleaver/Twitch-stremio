@@ -4,7 +4,27 @@
 //           bestOf, teams: [{ name, code, logo, score, win }] }
 const TZ = 'Europe/Paris';
 
-const yearOf = ms => Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric' }).format(new Date(ms)));
+const yearFormat = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric' });
+const yearOf = ms => Number(yearFormat.format(ms));
+const parisFormat = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
+
+function parisToMs(value) {
+  const date = String(value || '').trim().replace(' ', 'T');
+  if (/(?:Z|[+-]\d\d:?\d\d)$/i.test(date)) {
+    const instant = Date.parse(date);
+    return Number.isFinite(instant) ? instant : null;
+  }
+  const wall = date.length === 10 ? date + 'T00:00:00' : date.length === 16 ? date + ':00' : date;
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(wall)) return null;
+  const naive = Date.parse(wall + 'Z');
+  if (!Number.isFinite(naive)) return null;
+  const offsets = [naive - 12 * 3600e3, naive + 12 * 3600e3].map(t => Date.parse(parisFormat.format(t).replace(' ', 'T') + 'Z') - t);
+  const candidates = offsets.map(offset => naive - offset).filter(t => parisFormat.format(t).replace(' ', 'T') === wall);
+  return candidates.length ? Math.max(...candidates) : null;
+}
+
 const slug = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
 const cap = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
@@ -63,4 +83,4 @@ function upcomingList(matches, { upcoming = 24, now = Date.now() } = {}) {
 }
 const doneList = (matches, n = 60) => matches.filter(m => m.state === 'done').sort((a, b) => b.startTime - a.startTime).slice(0, n);
 
-module.exports = { TZ, yearOf, slug, norm, teamsOf, shortOf, hasTeam, fmtDay, fmtHour, fmtDate, fmtN, matchTitle, key, parseKey, eventsOf, upcomingList, doneList };
+module.exports = { TZ, yearOf, parisToMs, slug, norm, teamsOf, shortOf, hasTeam, fmtDay, fmtHour, fmtDate, fmtN, matchTitle, key, parseKey, eventsOf, upcomingList, doneList };

@@ -9,7 +9,8 @@ function page(filename) {
   return cache.get(filename);
 }
 
-const admin = html => html.replace('{{ESPORT}}', () => page('admin.html')).replace('/*{{ESPORT_ADMIN_JS}}*/', () => page('admin.js'));
+const admin = html => html.replace('{{ESPORT}}', () => page('admin.html'))
+  .replace('/*{{ESPORT_ADMIN_JS}}*/', () => page('admin-events.js') + '\n' + page('admin.js'));
 const config = html => html.replace('/*{{ESPORT_CONFIG_JS}}*/', () => page('config.js'));
 
 module.exports = { admin, config };

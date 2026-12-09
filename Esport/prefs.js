@@ -11,6 +11,7 @@ const COMPS = [
   { id: 'fnewc', name: 'Esports World Cup (Fortnite)', desc: 'Fortnite : le tournoi de l\'EWC', game: 'fn' },
   { id: 'lolewc', name: 'Esports World Cup (LoL)', desc: 'League of Legends : le tournoi de l\'EWC (affiché seulement s\'il est publié sur lolesports.com)', game: 'lol' },
   { id: 'lec', name: 'LEC (LoL)', desc: 'League of Legends : le championnat européen (LEC), avec ses splits', game: 'lol' },
+  { id: 'lfl', name: 'LFL (LoL)', desc: 'League of Legends · La Ligue Française et ses splits', game: 'lol' },
 ];
 const COMP_IDS = COMPS.map(c => c.id);
 const LANGS = ['FR', 'EN', 'all'];

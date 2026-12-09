@@ -5,6 +5,10 @@ function loadEsport({$,api,esc,toast}){
  if(form.dataset.loading || !form.hidden)return;
  form.dataset.loading='1';
  const status=$('#es-admin-status'), osirion=$('#es-osirion-status');
+ const events=esportEventEditor({root:$('#es-admin-events'),add:$('#es-add-event'),esc,toast});
+ form.addEventListener('invalid',e=>{
+  for(let wrapper=e.target.closest('details');wrapper;wrapper=wrapper.parentElement.closest('details'))wrapper.open=true;
+ },true);
  const post=(path,input)=>api('esport/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
  const candidate=(path,input)=>post(path,input).then(r=>{if(r.error)throw new Error(r.error);return r});
  const writeJson=(id,value)=>$(id).value=JSON.stringify(value,null,2);
@@ -45,7 +49,7 @@ function loadEsport({$,api,esc,toast}){
     +input('name','Nom du catalogue',m.name,40)+input('desc','Description',m.desc,200)+input('logo','URL du logo HTTPS',m.logo,300,'type="url"')+'</div>';
   }).join('');
   channels.replaceChildren(...r.channels.map(makeChannel));
-  writeJson('#es-admin-events',s.fortnite.events);
+  events.render(s.fortnite.events,competitions);
   writeJson('#es-admin-casters',s.teamChannels);
   writeJson('#es-admin-structures',s.fortnite.structures);
   writeJson('#es-admin-suggest',s.fortnite.suggest);
@@ -78,7 +82,7 @@ function loadEsport({$,api,esc,toast}){
     catNames:names,
     channels:[...channels.children].map(values),
     teamChannels:readJson('#es-admin-casters',false),
-    fortnite:{events:readJson('#es-admin-events',true),structures:readJson('#es-admin-structures',true),suggest:readJson('#es-admin-suggest',true)},
+    fortnite:{events:events.read(),structures:readJson('#es-admin-structures',true),suggest:readJson('#es-admin-suggest',true)},
    };
    render(await candidate('settings',patch));
    status.textContent='Réglages enregistrés.';
@@ -86,12 +90,25 @@ function loadEsport({$,api,esc,toast}){
   finally{if(button)button.disabled=false}
  };
  $('#es-admin-check').onclick=async event=>{
-  const button=event.currentTarget, output=$('#es-admin-calendar');
-  button.disabled=true;output.textContent='Lecture des sources…';
+  const button=event.currentTarget, output=$('#es-admin-calendar'), list=$('#es-calendar-sources');
+  button.disabled=true;output.textContent='Lecture des sources…';list.replaceChildren();
   try{
    const r=await candidate('calendar',{});
-   const counts=competitions.filter(c=>r.totals[c.id]).map(c=>c.name+' · '+r.totals[c.id]);
-   output.textContent=[counts.join(' / ')||'Aucun match trouvé.',r.stale?'Des calendriers en cache sont affichés.':'',...r.errors].filter(Boolean).join(' ');
+   output.textContent=r.sources.length?'Vérification terminée.':'Aucune compétition activée.';
+   const f=new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Paris'});
+   for(const source of r.sources){
+    const li=document.createElement('li'), name=document.createElement('strong'), detail=document.createElement('span');
+    name.textContent=source.game+' · '+(source.errors.length?(source.stale?'Données en cache':source.total?'Lecture partielle':'Indisponible'):'Connecté');
+    detail.className='dim';
+    detail.textContent=source.total+' matchs · '+source.live+' en direct · '+source.upcoming+' à venir'
+     +(source.lastSuccessAt?' · dernière lecture complète le '+f.format(source.lastSuccessAt):'');
+    li.append(name,detail);
+    for(const error of source.errors){
+     const note=document.createElement('span');
+     note.className='dim';note.textContent=error;li.append(note);
+    }
+    list.append(li);
+   }
   }catch(e){output.textContent=e.message}
   finally{button.disabled=false}
  };
@@ -105,7 +122,7 @@ function loadEsport({$,api,esc,toast}){
    if(action==='test'){
     osirion.textContent='Vérification en cours…';
     const r=await candidate('osirion',{action:'test'});
-    osirion.textContent='Osirion répond. Tournois trouvés · '+r.n;
+    osirion.textContent=['Tournois trouvés · '+r.n,...r.errors].join(' · ');
    }else{
     redactKey(await candidate('osirion',{action:'save',key:action==='clear'?'':key.value}));
     key.value='';

@@ -7,11 +7,12 @@ const seal = require('../lib/seal');
 const store = require('../lib/store');
 
 const PREFIX = 'val:';
-const CATALOG = /^val-(?:live|team|replays|c-[a-z]+)$/;
+const CATALOG = /^val-(?:live|team|replays|find|c-[a-z]+)$/;
 const MATCH = /^val:m:[\w-]{1,120}$/;
 const EVENT = /^val:e:[\w-]{1,120}$/;
 const TOKEN = /^[\w-]{1,2048}\.m3u8$/;
 const NO_STORE = { 'Cache-Control': 'no-store' };
+const adminBodyLimit = 256 * 1024;
 const artCache = new Map(), artJobs = new Map();
 let artSettings;
 
@@ -76,7 +77,7 @@ async function admin(action, input) {
   if (action === 'calendar' && input !== undefined) {
     const data = await require('./addon').load(site.load(), { force: true });
     const totals = data.matches.reduce((acc, m) => { acc[m.comp] = (acc[m.comp] || 0) + 1; return acc; }, {});
-    return { totals, errors: data.errors, stale: data.stale };
+    return { totals, errors: data.errors, stale: data.stale, sources: data.sources };
   }
   if (action === 'osirion') {
     const fn = require('./fortnite');
@@ -127,7 +128,8 @@ async function route(seg, { req, res, profile, base, origin, maintenance, send, 
     const validMatch = MATCH.test(id) && (type === 'movie' || type === 'series');
     if (catalog) {
       if (!CATALOG.test(id) || !addon.catalogs(S, cfg).some(c => c.id === id && c.type === type)) return empty();
-      return result({ metas: await addon.catalog(type, id, S, cfg, artBase) });
+      const extras = seg.length === 4 ? new URL(req.url, 'http://x').pathname.split('/').filter(Boolean).pop() : '';
+      return result({ metas: await addon.catalog(type, id, S, cfg, artBase, new URLSearchParams(extras.replace(/\.json$/, ''))) });
     }
     if (meta) {
       if (!(type === 'movie' && validMatch) && !(type === 'series' && EVENT.test(id))) return empty();
@@ -180,4 +182,4 @@ async function route(seg, { req, res, profile, base, origin, maintenance, send, 
   }
 }
 
-module.exports = { config, extendManifest, admin, route, pages };
+module.exports = { config, extendManifest, admin, adminBodyLimit, route, pages };

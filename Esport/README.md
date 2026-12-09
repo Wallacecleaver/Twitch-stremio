@@ -6,6 +6,10 @@
 
 Les directs Twitch suivent les réglages vidéo et anti-pub du profil. Le dashboard permet de choisir les compétitions et les chaînes, de vérifier les calendriers et de configurer la clé Osirion pour Fortnite. Les calendriers Riot et Osirion sont chargés à la demande. Les affiches générées nécessitent les dépendances facultatives installées par `npm ci` à la racine.
 
+La recherche Stremio retrouve un match par équipe, jeu, compétition ou phase, par exemple `KC vs Fnatic`. Les catalogues Esport transversaux proposent un filtre par jeu si plusieurs jeux sont activés. Pour suivre la LFL sur un serveur déjà configuré, active **LFL (LoL)** dans le dashboard, puis dans les profils qui ont une sélection personnalisée.
+
+Le panneau **Sources de calendrier** montre l’état de chaque source et la date de sa dernière lecture complète. Un calendrier en cache peut rester visible pendant une panne. La section **Événements Fortnite manuels** permet de saisir plusieurs sessions et les chaînes de diffusion, avec les horaires de Paris.
+
 ## Modifier Esport
 
 | Fichier | Contenu |
@@ -18,5 +22,7 @@ Les directs Twitch suivent les réglages vidéo et anti-pub du profil. Le dashbo
 | [`poster.js`](poster.js), [`replay.js`](replay.js) | Affiches et listes de lecture des rediffusions |
 
 [`index.js`](index.js) raccorde le module au manifeste, aux routes et au lecteur TwitchIO. Il utilise le stockage et le chiffrement partagés par TwitchIO.
+
+Lance les tests avec `node --test Esport/test/calendar.test.js`.
 
 Le moteur Esport provient du [dépôt Esportio](https://github.com/Wallacecleaver/esport-stremio/tree/36cbc9b45ecf44a0b00cef0b5905e6782fda4969).

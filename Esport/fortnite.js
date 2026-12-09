@@ -5,12 +5,12 @@
 //             (2) les événements ajoutés à la main dans le dashboard (pour les dates à venir).
 const store = require('../lib/store');
 const seal = require('../lib/seal');
-const { yearOf, slug } = require('./model');
+const { yearOf, parisToMs, slug } = require('./model');
 
 const OSI = process.env.OSIRION_API || 'https://fnapi.osirion.gg';
 const COMPS = ['fnmajor', 'fnworld', 'fnewc'];
 const DEF_PATTERNS = { fnmajor: 'major|fncs.?solo', fnworld: 'global.?champ|worlds', fnewc: 'ewc|esports.?world.?cup|world.?cup' };
-const REGION_RE = /^(EU|NAE|NAW|NAC|NA|ASIA|BR|ME|OCE|GLOBAL|ALL)$/i;
+const REGION_RE = /^(EU|NAE|NAW|NAC|NA|ASIA|BR|ME|OCE|ONSITE|GLOBAL|ALL)$/i;
 const DEF_REGIONS = ['EU', 'ONSITE'];
 
 // ---------- clé Osirion (gardée côté serveur, jamais renvoyée au navigateur) ----------
@@ -31,9 +31,10 @@ async function setKey(k) {
 }
 
 async function osi(path, key) {
-  const r = await fetch(OSI + path, { headers: { ...(key ? { api_key: key } : {}), 'User-Agent': 'Esportio/1.2' }, signal: AbortSignal.timeout(20000) });
-  const j = await r.json().catch(() => ({}));
+  const r = await fetch(OSI + path, { headers: { ...(key ? { api_key: key } : {}), 'User-Agent': 'Esportio/1.2' }, redirect: 'error', signal: AbortSignal.timeout(10000) });
   if (!r.ok) throw new Error('Osirion : HTTP ' + r.status);
+  const j = await r.json();
+  if (!j || typeof j !== 'object' || j.success === false) throw new Error('Osirion : réponse inattendue');
   return j;
 }
 
@@ -50,16 +51,6 @@ function names(eventId, windowId) {
   let session = pretty(extra.join(' '));
   if (!session) session = pretty(wt.filter(keep).join(' ')) || evName;
   return { evName, session, region };
-}
-
-// ---------- calendrier de Paris (pour les dates saisies dans le dashboard) ----------
-function parisToMs(str) {
-  const s = String(str || '').trim(); if (!s) return null;
-  if (/[zZ]|[+-]\d\d:?\d\d$/.test(s)) { const t = Date.parse(s); return isNaN(t) ? null : t; }
-  const guess = Date.parse(s.replace(' ', 'T') + 'Z'); if (isNaN(guess)) return null;
-  const f = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(guess)).reduce((a, p) => (a[p.type] = p.value, a), {});
-  const asUtc = Date.UTC(f.year, f.month - 1, f.day, f.hour, f.minute, f.second);
-  return guess - (asUtc - guess);
 }
 
 const stateOf = (start, end, now = Date.now()) => (now < start ? 'upcoming' : now <= end + 20 * 60e3 ? 'live' : 'done');
@@ -79,56 +70,88 @@ function mk({ raw, comp, evKey, evName, logo, stage, name, start, end, channels 
 // ---------- tournois Osirion (API publique bêta fnapi.osirion.gg, sans clé) ----------
 const memo = new Map();
 const API_REGIONS = ['EU', 'ONSITE'];   // EU = tournois européens, ONSITE = finales sur place (Global Championship, EWC…)
-async function osirionWindows(regions) {
-  const out = [], key = await getKey();
-  for (const r of regions) {
-    const k = 'w|' + r, c = memo.get(k); if (c && c.exp > Date.now()) { out.push(...c.v); continue; }
-    const j = await osi('/v1/tournaments?' + new URLSearchParams({ region: r, includeHistoricData: 'true' }), key);
-    const v = (j.tournaments || []).map(t => ({ ...t, apiRegion: r }));
-    memo.set(k, { v, exp: Date.now() + 30 * 60e3 }); out.push(...v);
-  }
-  return out;
+
+function readRegion(region, key, force) {
+  const cached = memo.get(region) || {};
+  memo.set(region, cached);
+  if (cached.pending) return cached.pending;
+  if (!force && cached.expires > Date.now()) return cached.result;
+  cached.pending = osi('/v1/tournaments?' + new URLSearchParams({ region, includeHistoricData: 'true' }), key).then(data => {
+    if (!Array.isArray(data.tournaments)) throw new Error('Osirion : calendrier invalide');
+    cached.last = { tournaments: data.tournaments, at: Date.now() };
+    return { tournaments: data.tournaments };
+  }).catch(error => {
+    const last = cached.last && cached.last.at > Date.now() - 24 * 3600e3 ? cached.last : null;
+    return {
+      tournaments: last?.tournaments || [],
+      stale: !!last,
+      error: 'Osirion · ' + region + ' · ' + (error.message.startsWith('Osirion : ') ? error.message.slice(10) : 'source indisponible'),
+    };
+  }).then(result => {
+    cached.result = result;
+    cached.expires = Date.now() + (result.error ? 60e3 : 15 * 60e3);
+    return result;
+  }).finally(() => { delete cached.pending; });
+  return cached.pending;
 }
 
-const compOf = (id, patterns) => { for (const c of ['fnewc', 'fnworld', 'fnmajor']) { try { if (new RegExp(patterns[c] || DEF_PATTERNS[c], 'i').test(id)) return c; } catch { /* motif invalide */ } } return null; };
-const ms = t => { const n = Date.parse(t); return isNaN(n) ? 0 : n; };
+async function osirionWindows(force) {
+  const key = await getKey();
+  const results = await Promise.all(API_REGIONS.map(region => readRegion(region, key, force)));
+  return {
+    tournaments: results.flatMap(r => r.tournaments),
+    errors: results.flatMap(r => r.error ? [r.error] : []),
+    stale: results.some(r => r.stale),
+  };
+}
+
+const ms = t => { const n = Date.parse(t); return Number.isFinite(n) ? n : null; };
 const httpsImg = u => (/^https:\/\//.test(String(u || '')) ? String(u) : null);
 
 // Tous les matchs (sessions) Fortnite voulus. `F` = réglages du dashboard.
-async function matches({ comps, startYear = 2026, F = {} } = {}) {
-  const patterns = { ...DEF_PATTERNS, ...(F.patterns || {}) }, regions = (F.regions && F.regions.length ? F.regions : DEF_REGIONS).map(x => String(x).toUpperCase());
-  const want = c => !comps || comps.includes(c), out = [], errors = [], since = Date.UTC(startYear, 0, 1);
-  try {
-    for (const t of await osirionWindows(API_REGIONS)) {
-      const dd = t.displayData || {}, title = String(dd.longFormatTitle || [dd.titleLine1, dd.titleLine2].filter(Boolean).join(' ') || '').trim();
-      const comp = compOf([t.eventId, t.eventGroup, title].join(' '), patterns);
-      if (!comp || !want(comp)) continue;
-      const regs = (t.regions || []).map(x => String(x).toUpperCase());
-      if (regs.length && !regs.some(x => regions.includes(x)) && !regions.includes('ALL')) continue;
-      const base = names(t.eventId, ''), evName = title || base.evName, logo = (F.logos || {})[comp] || httpsImg(dd.squarePosterImage);
-      for (const w of t.eventWindows || []) {
-        const start = ms(w.beginTime), end = ms(w.endTime) || start + 3 * 3600e3;
-        if (!start || end < since) continue;
-        const n = names(t.eventId, w.eventWindowId), rn = (dd.roundNames || [])[w.round];
-        const sl = (w.scoreLocations || []).find(x => x.isMain) || (w.scoreLocations || [])[0];
-        const m = mk({ raw: 'fn-' + safe(w.eventWindowId || t.eventId), comp, evKey: 'fn-' + slug(String(t.eventId).replace(/^epicgames_/i, '')), evName, logo, stage: regs.length === 1 ? regs[0] : '', name: n.session !== n.evName ? n.session : (rn || n.session), start, end });
-        m.windowId = String(w.eventWindowId || ''); if (sl) m.lb = { e: sl.leaderboardEventId, w: sl.leaderboardEventWindowId };
-        out.push(m);
-      }
+async function matches({ comps, startYear = 2026, F = {}, force = false } = {}) {
+  const patterns = ['fnewc', 'fnworld', 'fnmajor'].map(id => [id, new RegExp(F.patterns?.[id] || DEF_PATTERNS[id], 'i')]);
+  const regions = F.regions?.length ? F.regions : DEF_REGIONS;
+  const want = c => !comps || comps.includes(c), out = [];
+  const { tournaments, errors, stale } = await osirionWindows(force);
+  for (const t of tournaments) {
+    if (!t?.eventId || !Array.isArray(t.eventWindows)) continue;
+    const dd = t.displayData || {}, title = String(dd.longFormatTitle || [dd.titleLine1, dd.titleLine2].filter(Boolean).join(' ') || '').trim();
+    const sourceName = [t.eventId, t.eventGroup, title].join(' ');
+    const comp = patterns.find(([, pattern]) => pattern.test(sourceName))?.[0];
+    if (!comp || !want(comp)) continue;
+    const regs = (Array.isArray(t.regions) ? t.regions : []).map(x => String(x).toUpperCase());
+    if (regs.length && !regs.some(x => regions.includes(x)) && !regions.includes('ALL')) continue;
+    const evName = title || names(t.eventId, '').evName, logo = F.logos?.[comp] || httpsImg(dd.squarePosterImage);
+    const evKey = 'fn-' + slug(String(t.eventId).replace(/^epicgames_/i, ''));
+    for (const w of t.eventWindows) {
+      const start = ms(w?.beginTime), finish = ms(w?.endTime);
+      if (start === null || yearOf(start) < startYear || !w.eventWindowId) continue;
+      const end = finish > start ? finish : start + 3 * 3600e3;
+      const n = names(t.eventId, w.eventWindowId), rn = dd.roundNames?.[w.round];
+      const scores = (Array.isArray(w.scoreLocations) ? w.scoreLocations : []).filter(Boolean);
+      const sl = scores.find(x => x.isMain) || scores[0];
+      const m = mk({
+        raw: 'fn-' + safe(w.eventWindowId), comp, evKey, evName, logo, stage: regs.length === 1 ? regs[0] : '',
+        name: n.session !== n.evName ? n.session : (rn || n.session), start, end,
+      });
+      if (sl) m.lb = { e: sl.leaderboardEventId, w: sl.leaderboardEventWindowId };
+      out.push(m);
     }
-  } catch (e) { errors.push(e.message); }
+  }
   // événements ajoutés à la main
   for (const ev of F.events || []) {
     if (!want(ev.comp)) continue;
     const evKey = 'fn-m-' + slug(ev.id || ev.name);
     (ev.sessions || []).forEach((s, i) => {
-      const start = parisToMs(s.start); if (!start) return;
-      const end = parisToMs(s.end) || start + 3 * 3600e3;
-      out.push(mk({ raw: 'fn-m-' + safe((ev.id || slug(ev.name)) + '-' + i), comp: ev.comp, evKey, evName: ev.name, logo: ev.logo || (F.logos || {})[ev.comp], stage: s.stage || '', name: s.name || 'Session ' + (i + 1), start, end, channels: ev.channels }));
+      const start = parisToMs(s.start), finish = parisToMs(s.end);
+      if (start === null || yearOf(start) < startYear) return;
+      const end = finish > start ? finish : start + 3 * 3600e3;
+      out.push(mk({ raw: 'fn-m-' + safe((ev.id || slug(ev.name)) + '-' + (s.id || i)), comp: ev.comp, evKey, evName: ev.name, logo: ev.logo || (F.logos || {})[ev.comp], stage: s.stage || '', name: s.name || 'Session ' + (i + 1), start, end, channels: ev.channels }));
     });
   }
   const seen = new Set(), uniq = out.filter(m => !seen.has(m.raw) && seen.add(m.raw));
-  return { matches: uniq.sort((a, b) => a.startTime - b.startTime), errors };
+  return { matches: uniq.sort((a, b) => a.startTime - b.startTime), errors, stale };
 }
 
 // ---------- classement d'une session terminée : le haut du tableau ----------
@@ -147,11 +170,10 @@ async function topPlayers(lb) {
 
 // Test depuis le dashboard : l'API répond-elle, et quels tournois voit-on ?
 async function test() {
-  try {
-    memo.clear();
-    const l = await osirionWindows(API_REGIONS), ids = l.map(t => t.eventId);
-    return { ok: true, n: l.length, exemple: ids.slice(-6), cles: l.length ? undefined : 'aucun tournoi renvoyé' };
-  } catch (e) { return { ok: false, error: e.message }; }
+  const { tournaments, errors, stale } = await osirionWindows(true);
+  const n = new Set(tournaments.map(t => t?.eventId).filter(Boolean)).size;
+  if (!n && errors.length === API_REGIONS.length) return { ok: false, error: errors.join(' · ') };
+  return { ok: true, n, errors, stale };
 }
 
-module.exports = { COMPS, matches, topPlayers, keyInfo, setKey, test };
+module.exports = { COMPS, matches, stateOf, topPlayers, keyInfo, setKey, test };

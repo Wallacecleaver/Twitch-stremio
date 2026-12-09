@@ -9,6 +9,7 @@ const siteLib = require('./site');
 
 // Une lecture partagée par jeu. Un échec conserve la dernière réponse de ce jeu.
 let schedules = new WeakMap();
+const DAY = 24 * 3600e3;
 function reset() { schedules = new WeakMap(); repCache.clear(); }
 function cachedSchedule(S, game, read, force) {
   const entries = schedules.get(S) || new Map();
@@ -17,33 +18,52 @@ function cachedSchedule(S, game, read, force) {
   entries.set(game, entry);
   if (entry.pending) return entry.pending;
   if (!force && entry.expires > Date.now()) return entry.result;
+  const last = entry.last && entry.last.checkedAt > Date.now() - DAY ? entry.last : null;
   entry.pending = read().then(data => {
-    entry.last = data;
-    return data;
+    const checkedAt = Date.now();
+    if (!data.errors.length) entry.last = { matches: data.matches, checkedAt };
+    const received = new Set(data.matches.map(m => m.raw));
+    const missing = data.incomplete?.length ? (last?.matches || []).filter(m => data.incomplete.includes(m.league.slug) && !received.has(m.raw)) : [];
+    return { ...data, game, matches: data.matches.concat(missing), stale: data.stale || missing.length > 0, checkedAt, lastSuccessAt: entry.last?.checkedAt };
   }, () => ({
-    matches: entry.last?.matches || [],
+    game, matches: last?.matches || [], stale: !!last, checkedAt: Date.now(), lastSuccessAt: last?.checkedAt,
     errors: ['Calendrier ' + GAMES[game].name + ' indisponible.'],
-    stale: !!entry.last,
   })).then(data => {
-    entry.expires = Date.now() + (data.errors?.length ? 60e3 : 5 * 60e3);
-    return entry.result = data;
+    entry.expires = Date.now() + (data.errors.length ? 60e3 : 2 * 60e3);
+    entry.result = data;
+    return data;
   }).finally(() => { delete entry.pending; });
   return entry.pending;
 }
 
 async function load(S, { force = false, comps = S.comps } = {}) {
-  const results = await Promise.all(Object.keys(GAMES).map(game => {
+  const results = (await Promise.all(Object.keys(GAMES).map(game => {
     const ids = S.comps.filter(id => (COMPS[id].game || 'val') === game);
-    if (!ids.some(id => comps.includes(id))) return { matches: [] };
+    if (!ids.some(id => comps.includes(id))) return null;
     const read = game === 'fn'
-      ? () => fn.matches({ comps: ids, startYear: S.startYear, F: { ...S.fortnite, logos: { ...S.fortnite.logos, ...Object.fromEntries(ids.filter(id => S.compMeta[id]?.logo).map(id => [id, S.compMeta[id].logo])) } } })
-      : () => val.matches({ comps: ids, extra: S.extraKeywords, startYear: S.startYear });
+      ? () => fn.matches({ comps: ids, startYear: S.startYear, force, F: { ...S.fortnite, logos: { ...S.fortnite.logos, ...Object.fromEntries(ids.filter(id => S.compMeta[id]?.logo).map(id => [id, S.compMeta[id].logo])) } } })
+      : () => val.matches({ comps: ids, extra: S.extraKeywords, startYear: S.startYear, force });
     return cachedSchedule(S, game, read, force);
-  }));
+  }))).filter(Boolean);
+  const now = Date.now();
+  const current = m => {
+    if (m.game === 'fn') return { ...m, state: fn.stateOf(m.startTime, m.endTime, now) };
+    if (m.state === 'live' && m.startTime < now - 6 * 3600e3) return { ...m, state: 'unknown' };
+    return m;
+  };
+  const matches = results.flatMap(r => r.matches).filter(m => comps.includes(m.comp)).map(current).sort((a, b) => a.startTime - b.startTime);
   return {
-    matches: results.flatMap(data => data.matches).filter(m => comps.includes(m.comp)).sort((a, b) => a.startTime - b.startTime),
+    matches,
     errors: results.flatMap(data => data.errors || []),
     stale: results.some(data => data.stale),
+    sources: results.map(({ game, errors, stale, checkedAt, lastSuccessAt }) => {
+      const mine = matches.filter(m => (m.game || 'val') === game);
+      return {
+        game: GAMES[game].name, total: mine.length, live: mine.filter(m => m.state === 'live').length,
+        upcoming: mine.filter(m => m.state === 'upcoming' && m.startTime >= now).length,
+        errors, stale: !!stale, checkedAt, lastSuccessAt,
+      };
+    }),
   };
 }
 const byRaw = (data, raw) => data.matches.find(m => m.raw === String(raw));
@@ -51,13 +71,14 @@ const byRaw = (data, raw) => data.matches.find(m => m.raw === String(raw));
 // ---------- affichage ----------
 const FLAG = { FR: '🇫🇷', EN: '🇬🇧' };
 const star = (m, cfg) => (M.hasTeam(m, cfg.teams) ? '⭐ ' : '');
-const stateLabel = m => (m.state === 'live' ? '🔴 En direct' : m.state === 'done' ? '📼 Rediffusion' : '⏳ ' + M.fmtDate(m.startTime));
+const stateLabel = m => (m.state === 'live' ? '🔴 En direct' : m.state === 'done' ? '📼 Rediffusion' : m.state === 'unknown' ? 'Statut non confirmé' : '⏳ ' + M.fmtDate(m.startTime));
 function scoreLine(m) {
   const [a, b] = M.teamsOf(m);
   if (a.score == null || b.score == null) return '';
   return (a.win ? '✅ ' : '') + M.shortOf(a) + ' ' + a.score + ' - ' + b.score + ' ' + M.shortOf(b);
 }
 function describe(m, cfg) {
+  if (m.state === 'unknown') return [M.matchTitle(m), [m.event.name, m.stage].filter(Boolean).join(' · '), M.fmtDate(m.startTime), 'Le statut de cette rencontre reste à confirmer.'].join('\n');
   if (m.solo) return [m.event.name, [m.teams[0].name, m.stage].filter(Boolean).join(' · '), M.fmtDate(m.startTime), '', m.state === 'done' ? 'Rediffusion de la session (sans spoiler).' : m.state === 'live' ? '🔴 Session en cours : lives Twitch disponibles.' : 'Les lives Twitch apparaissent ici au début de la session.'].join('\n');
   const [a, b] = M.teamsOf(m);
   return [a.name + ' contre ' + b.name, [m.event.name, m.stage, m.bestOf ? 'BO' + m.bestOf : ''].filter(Boolean).join(' · '), M.fmtDate(m.startTime), '',
@@ -75,35 +96,56 @@ function matchMeta(m, cfg, S, origin) {
   return {
     id: M.key(m), type: 'movie', name: m.solo ? m.event.name + ' · ' + m.teams[0].name : star(m, cfg) + M.shortOf(a) + ' vs ' + M.shortOf(b), posterShape: P ? 'poster' : 'square',
     poster: P ? img(origin, 'poster', m, cfg) : a.logo || b.logo || undefined, background: P ? img(origin, 'bg', m, cfg) : undefined,
-    description: describe(m, cfg), releaseInfo: m.state === 'live' ? '🔴 En direct' : M.fmtDate(m.startTime), genres: [m.event.name, m.stage, gameOf(m).name].filter(Boolean), released: new Date(m.startTime).toISOString(),
+    description: describe(m, cfg), releaseInfo: m.state === 'live' ? '🔴 En direct' : m.state === 'unknown' ? 'Statut non confirmé' : M.fmtDate(m.startTime), genres: [m.event.name, m.stage, gameOf(m).name].filter(Boolean), released: new Date(m.startTime).toISOString(),
   };
 }
 
 // ---------- manifeste ----------
-const COMPS = { intl: { name: '🌍 Masters & Champions', label: 'Masters & Champions' }, emea: { name: '🇪🇺 VCT EMEA', label: 'VCT EMEA' }, ewc: { name: '🏆 Esports World Cup', label: 'Esports World Cup' }, gc: { name: '💜 Game Changers', label: 'Game Changers' }, lolw: { name: '🌍 Worlds & MSI (LoL)', label: 'Worlds & MSI', game: 'lol' }, lec: { name: '🇪🇺 LEC (LoL)', label: 'LEC', game: 'lol' }, lolewc: { name: '🏆 Esports World Cup (LoL)', label: 'EWC (LoL)', game: 'lol' }, fnmajor: { name: '🎯 FNCS Majors et Solo (Fortnite)', label: 'FNCS Majors et Solo', game: 'fn' }, fnworld: { name: '🌍 Championnat du monde (Fortnite)', label: 'Global Championship', game: 'fn' }, fnewc: { name: '🏆 Esports World Cup (Fortnite)', label: 'EWC (Fortnite)', game: 'fn' } };
-const GAMES = { val: { name: 'Valorant', host: 'https://valorantesports.com/fr-FR/', re: /valorant/i, dir: 'VALORANT', kw: /vct|valorant champions|masters|game changers|gc |ewc|world cup|esports world|champions|worlds|emea|watch ?party|co ?stream|costream/ }, lol: { name: 'League of Legends', host: 'https://lolesports.com/fr-FR', re: /league of legends/i, dir: 'League of Legends', kw: /lec|worlds|msi|first stand|lol esports|season finals|versus|spring|summer|playoffs|watch ?party|co ?stream|costream/ } };
-GAMES.fn = { name: 'Fortnite', host: 'https://www.fortnite.com/competitive', re: /fortnite/i, dir: 'Fortnite', kw: /fncs|major|global championship|champion|ewc|esports world cup|tournament|tournoi|finals?|cash cup|watch ?party|co ?stream|costream|reaction/ };
+const COMPS = { intl: { name: '🌍 Masters & Champions', label: 'Masters & Champions' }, emea: { name: '🇪🇺 VCT EMEA', label: 'VCT EMEA' }, ewc: { name: '🏆 Esports World Cup', label: 'Esports World Cup' }, gc: { name: '💜 Game Changers', label: 'Game Changers' }, lolw: { name: '🌍 Worlds & MSI (LoL)', label: 'Worlds & MSI', game: 'lol' }, lec: { name: '🇪🇺 LEC (LoL)', label: 'LEC', game: 'lol' }, lfl: { name: '🇫🇷 LFL (LoL)', label: 'LFL', game: 'lol' }, lolewc: { name: '🏆 Esports World Cup (LoL)', label: 'EWC (LoL)', game: 'lol' }, fnmajor: { name: '🎯 FNCS Majors et Solo (Fortnite)', label: 'FNCS Majors et Solo', game: 'fn' }, fnworld: { name: '🌍 Championnat du monde (Fortnite)', label: 'Global Championship', game: 'fn' }, fnewc: { name: '🏆 Esports World Cup (Fortnite)', label: 'EWC (Fortnite)', game: 'fn' } };
+const GAMES = {
+  val: { name: 'Valorant', host: 'https://valorantesports.com/fr-FR/', re: /valorant/i },
+  lol: { name: 'League of Legends', host: 'https://lolesports.com/fr-FR', re: /league of legends/i },
+  fn: { name: 'Fortnite', host: 'https://www.fortnite.com/competitive', re: /fortnite/i },
+};
 const gameOf = m => GAMES[m.game] || GAMES.val;
-const COMP_ORDER = ['intl', 'emea', 'ewc', 'gc', 'lolw', 'lec', 'lolewc', 'fnmajor', 'fnworld', 'fnewc'];
+const COMP_ORDER = Object.keys(COMPS);
+const PAGE_SIZE = 30;
 function catalogs(S, cfg) {
   const CN = S.catNames || {}, CM = S.compMeta || {};
-  const cats = [{ type: 'movie', id: 'val-live', name: CN.live || '🔴 En direct & à venir' }];
-  if (cfg.teams.length) cats.push({ type: 'movie', id: 'val-team', name: CN.team || '⭐ Mon équipe' });
+  const games = [...new Set(cfg.comps.map(id => GAMES[COMPS[id].game || 'val'].name))];
+  const genre = games.length > 1 ? [{ name: 'genre', isRequired: false, options: games }] : [];
+  const skip = { name: 'skip', isRequired: false };
+  const cats = [{ type: 'movie', id: 'val-live', name: CN.live || '🔴 En direct & à venir', extra: genre }];
+  if (cfg.teams.length) cats.push({ type: 'movie', id: 'val-team', name: CN.team || '⭐ Mon équipe', extra: genre });
   for (const c of COMP_ORDER) if (cfg.comps.includes(c)) cats.push({ type: 'series', id: 'val-c-' + c, name: (CM[c] && CM[c].name) || COMPS[c].name });
-  if (S.feat.replays) cats.push({ type: 'movie', id: 'val-replays', name: CN.replays || '📼 Rediffusions' });
+  if (S.feat.replays) cats.push({ type: 'movie', id: 'val-replays', name: CN.replays || '📼 Rediffusions', extra: [...genre, skip] });
+  cats.push({ type: 'movie', id: 'val-find', name: 'Recherche de matchs', extra: [{ name: 'search', isRequired: true }, ...genre, skip] });
   return cats.map(cat => ({ ...cat, name: 'Esport · ' + cat.name }));
 }
 
 // ---------- catalogues ----------
-async function catalog(type, id, S, cfg, origin) {
+async function catalog(type, id, S, cfg, origin, extra = new URLSearchParams()) {
   const c = /^val-c-(\w+)$/.exec(id);
-  const { matches: mine } = await load(S, { comps: c ? [c[1]] : cfg.comps });
+  const genre = extra.get('genre'), skipValue = extra.get('skip') || '';
+  const offset = /^\d{1,5}$/.test(skipValue) ? Number(skipValue) : 0;
+  const query = M.slug((extra.get('search') || '').slice(0, 100)).split('-').filter(w => w && !['vs', 'contre'].includes(w));
+  if (id === 'val-find' && !query.length) return [];
+  const comps = c ? [c[1]] : cfg.comps.filter(id => !genre || GAMES[COMPS[id].game || 'val'].name === genre);
+  const { matches: mine } = await load(S, { comps });
   if (type === 'movie' && id === 'val-live') return M.upcomingList(mine, { upcoming: S.feat.upcoming }).map(m => matchMeta(m, cfg, S, origin));
   if (type === 'movie' && id === 'val-team') {
     const t = mine.filter(m => M.hasTeam(m, cfg.teams)), live = M.upcomingList(t, { upcoming: 40 }), done = M.doneList(t, S.feat.doneMax);
     return [...live, ...done].map(m => matchMeta(m, cfg, S, origin));
   }
-  if (type === 'movie' && id === 'val-replays') return S.feat.replays ? M.doneList(mine, S.feat.doneMax).map(m => matchMeta(m, cfg, S, origin)) : [];
+  if (type === 'movie' && id === 'val-replays') return S.feat.replays ? M.doneList(mine, S.feat.doneMax).slice(offset, offset + PAGE_SIZE).map(m => matchMeta(m, cfg, S, origin)) : [];
+  if (type === 'movie' && id === 'val-find') {
+    const found = mine.filter(m => {
+      const tokens = M.slug([m.event.name, m.stage, m.year, gameOf(m).name, COMPS[m.comp].label, S.compMeta[m.comp]?.name, ...m.teams.flatMap(t => [t.name, t.code])].join(' ')).split('-');
+      return query.every(word => tokens.some(token => word.length < 3 ? token === word : token.startsWith(word)));
+    });
+    const ordered = [...M.upcomingList(found, { upcoming: found.length }), ...M.doneList(found, found.length)];
+    return ordered.slice(offset, offset + PAGE_SIZE).map(m => matchMeta(m, cfg, S, origin));
+  }
   if (type === 'series' && c && COMPS[c[1]]) return M.eventsOf(mine, c[1]).map(e => eventMeta(e, cfg, S, origin, false));
   return [];
 }
@@ -146,6 +188,42 @@ async function eventByKey(S, cfg, key) { const data = await load(S, { comps: cfg
 
 // ---------- sources ----------
 const up = s => String(s || '').toUpperCase();
+const TOPICS = {
+  intl: /\b(masters|valorant champions|vct champions)\b/, emea: /\bvct emea\b/, gc: /\b(game changers|vct gc)\b/,
+  ewc: /\b(ewc|esports world cup)\b/, lolw: /\b(worlds|msi|first stand|championnat du monde)\b/,
+  lec: /\blec\b/, lfl: /\b(lfl|ligue francaise)\b/, lolewc: /\b(ewc|esports world cup)\b/,
+  fnmajor: /\b(fncs|fortnite champion series)\b/, fnworld: /\b(global championship|fncs worlds)\b/,
+  fnewc: /\b(ewc|esports world cup)\b/,
+};
+
+function matchingTitles(match, onlyMatch) {
+  const teams = M.teamsOf(match).filter(t => t.code && t.code !== 'TBD');
+  const normalized = value => M.slug(value).replace(/-/g, ' ');
+  const event = normalized(match.event.name).replace(/\b20\d\d\b/g, '').replace(/\s+/g, ' ').trim();
+  const major = /\bmajor (\d{1,2})\b/.exec(event)?.[1];
+  const teamHits = title => teams.filter(t => [t.code, t.name].some(value => {
+    const word = normalized(value);
+    return word.length >= 2 && (' ' + title + ' ').includes(' ' + word + ' ');
+  })).length;
+  const topic = TOPICS[match.comp];
+  return (value, { official = false, eventChannel = false } = {}) => {
+    if (eventChannel) return true;
+    const title = normalized(value);
+    if (match.solo) {
+      if (event.length > 4 && title.includes(event)) return true;
+      if (match.comp === 'fnmajor' && /\b(cash cup|global championship|fncs worlds|ewc)\b/.test(title)) return false;
+      const titleMajor = /\bmajor (\d{1,2})\b/.exec(title)?.[1];
+      if (major && titleMajor && major !== titleMajor) return false;
+      return onlyMatch && topic.test(title);
+    }
+    const hits = teamHits(title);
+    if (hits >= 2) return true;
+    // Un live annoncé sans adversaires reste utilisable quand la chaîne officielle couvre la seule rencontre en cours.
+    if (official && onlyMatch && topic.test(title)) return true;
+    return onlyMatch && hits === 1 && topic.test(title) && /\b(co stream|costream|cast|watch party|vs|contre)\b/.test(title);
+  };
+}
+
 // chaînes surveillées + co-streamers des équipes qui jouent ce match
 function channelsFor(m, S, cfg) {
   const base = siteLib.channelsOf(S).filter(c => (c.game || 'val') === (m.game || 'val')).map(c => ({ ...c })), tc = siteLib.teamChannelsOf(S), by = new Map(base.map(c => [c.login, c]));
@@ -153,7 +231,10 @@ function channelsFor(m, S, cfg) {
     const cur = by.get(c.login) || { login: c.login, label: c.label, lang: c.lang, role: 'Co-stream' };
     cur.team = up(t.code); cur.label = c.label || cur.label; by.set(c.login, cur);
   }
-  for (const login of m.channels || []) if (!by.has(login)) by.set(login, { login, label: login, lang: 'EN', role: 'Co-stream', game: 'fn' });
+  for (const login of m.channels || []) {
+    const channel = by.get(login) || { login, label: login, lang: 'EN', role: 'Co-stream', game: 'fn' };
+    by.set(login, { ...channel, eventChannel: true });
+  }
   if (m.game === 'fn') { // Fortnite : co-streamers habituels (dashboard) et joueurs choisis par le spectateur
     for (const c of (S.fortnite || {}).suggest || []) { const cur = by.get(c.login) || { login: c.login, label: c.label, lang: c.lang, role: 'Co-stream', game: 'fn' }; cur.trusted = true; by.set(c.login, cur); }
     const mine = (cfg?.teams || []).map(M.norm);
@@ -163,27 +244,25 @@ function channelsFor(m, S, cfg) {
 }
 const dur = parts => { let t = 0; for (const p of parts) { if (p.e == null) return 0; t += p.e - p.s; } return t; };
 const fmtDur = s => { const h = Math.floor(s / 3600), mn = Math.round((s % 3600) / 60); return h ? h + ' h ' + String(mn).padStart(2, '0') : mn + ' min'; };
-async function liveSources(m, cfg, S, playbackUrl) {
+async function liveSources(m, cfg, S, playbackUrl, onlyMatch) {
   const chans = channelsFor(m, S, cfg), favs = cfg.teams.map(M.norm);
-  let st = {}; try { st = await tw.liveStatus(chans.map(c => c.login)); } catch { st = {}; }
   const lang = cfg.lang === 'all' ? 'FR' : cfg.lang;
-  // Un live n'est proposé que s'il diffuse vraiment ce match : jeu Valorant, et (sauf chaîne officielle ou co-stream d'une des équipes) un titre qui parle du match.
-  const nrm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(), teams = M.teamsOf(m).filter(t => t.code && t.code !== 'TBD'), ev = nrm((m.event && m.event.name) || '');
-  const words = new Set(); teams.forEach(t => { if (nrm(t.code).length >= 2) words.add(nrm(t.code)); if (nrm(t.name).length >= 3) words.add(nrm(t.name)); });
+  const teams = M.teamsOf(m).filter(t => t.code && t.code !== 'TBD');
   const favoriteCodes = new Set(teams.filter(t => favs.includes(M.norm(t.name)) || favs.includes(M.norm(t.code))).map(t => up(t.code)));
-  const G = gameOf(m), kw = G.kw;
-  const about = title => { const t = ' ' + nrm(title) + ' '; return [...words].some(w => t.includes(' ' + w + ' ') || (w.length >= 4 && t.includes(w))) || kw.test(t) || false; };
-  // Lives trouvés automatiquement : annuaire Twitch (titre qui cite les équipes) + chaînes listées sur Liquipedia
-  let found = [];
-  if (S.feat.discover) { try { found = await disc.discover(m, teams, kw, chans.map(c => c.login), { twitch: true, liquipedia: true, game: m.game || 'val' }); } catch { found = []; } }
-  const live = chans.filter(c => st[c.login] && st[c.login].live && G.re.test(st[c.login].game || '') && (c.role === 'Officiel' || c.team || c.trusted || c.player || about(st[c.login].title)))
+  const G = gameOf(m), about = matchingTitles(m, onlyMatch);
+  const known = chans.map(c => c.login);
+  const [st, found] = await Promise.all([
+    tw.liveStatus(known, AbortSignal.timeout(4500)).catch(() => ({})),
+    S.feat.discover ? disc.discover(m, about, known).catch(() => []) : [],
+  ]);
+  const live = chans.filter(c => st[c.login]?.live && G.re.test(st[c.login].game || '') && about(st[c.login].title, { official: c.role === 'Officiel', eventChannel: c.eventChannel }))
     .map(c => ({ ...c, ...st[c.login], label: c.label, lang: c.lang, role: c.role, team: c.team, trusted: c.trusted, player: c.player, fav: !!c.player || favoriteCodes.has(c.team) }))
-    .concat(found.map(f => ({ login: f.login, label: f.name, lang: /^fr/i.test(f.lang) ? 'FR' : 'EN', role: 'Trouvé', found: f.found, viewers: f.viewers, game: f.game, title: f.title, team: '', fav: false })));
+    .concat(found.map(f => ({ login: f.login, label: f.name, lang: String(f.lang || '').split(/[-_]/)[0], role: 'Trouvé', found: f.found, viewers: f.viewers, game: f.game, title: f.title, team: '', fav: false })));
   const score = c => (c.fav ? 0 : 4) + (c.lang === lang ? 0 : 2) + (c.team ? 0 : 1);
   const list = live.filter(c => cfg.lang === 'all' || c.lang === cfg.lang || c.role === 'Officiel' || c.team || c.found || c.trusted || c.player).sort((a, b) => score(a) - score(b) || (a.role === 'Officiel' ? 0 : 1) - (b.role === 'Officiel' ? 0 : 1) || b.viewers - a.viewers);
   return list.filter(c => tw.LOGIN_RE.test(c.login)).map(c => ({
     name: '🔴 LIVE\n' + c.label,
-    title: [(FLAG[c.lang] || '') + ' ' + (c.team ? 'Co-stream ' + c.team : c.found ? 'Co-stream ' + (c.found === 'liquipedia' ? '📚 Liquipedia' : '🔎 titre') : c.role), '👁 ' + M.fmtN(c.viewers) + (c.game ? ' · 🎮 ' + c.game.slice(0, 14) : ''), c.fav ? (c.player ? '⭐ ' + (c.struct || 'Ta structure') : '⭐ Ton équipe') : ''].filter(Boolean).join('\n'),
+    title: [(FLAG[c.lang] || c.lang || '🌐') + ' ' + (c.team ? 'Co-stream ' + c.team : c.found ? 'Co-stream ' + (c.found === 'liquipedia' ? '📚 Liquipedia' : '🔎 titre') : c.role), '👁 ' + M.fmtN(c.viewers) + (c.game ? ' · 🎮 ' + c.game.slice(0, 14) : ''), c.fav ? (c.player ? '⭐ ' + (c.struct || 'Ta structure') : '⭐ Ton équipe') : ''].filter(Boolean).join('\n'),
     url: playbackUrl(c.login),
   }));
 }
@@ -223,12 +302,19 @@ async function streams(id, S, cfg, { playbackUrl, replayUrl }) {
   const data = await load(S, { comps: cfg.comps }), raw = M.parseKey(id), m = raw && byRaw(data, raw);
   if (!m) return [];
   const out = [];
-  const near = Math.abs(Date.now() - m.startTime) < 6 * 3600e3;
-  if (S.feat.live && (m.state === 'live' || (m.state === 'upcoming' && near))) out.push(...await liveSources(m, cfg, S, playbackUrl));
+  const now = Date.now();
+  const near = match => match.state === 'live' || (match.state === 'upcoming' && match.startTime <= now + 30 * 60e3 && match.startTime >= now - 2 * 3600e3);
+  if (S.feat.live && near(m)) {
+    const onlyMatch = !data.matches.some(other => other.raw !== m.raw && other.comp === m.comp
+      && (other.state === 'live' || (m.state !== 'live' && near(other))));
+    out.push(...await liveSources(m, cfg, S, playbackUrl, onlyMatch));
+  }
   if (S.feat.replays && m.state === 'done') out.push(...replaySources(cfg, await replaysOf(m, S), replayUrl));
   if (!out.length) {
     if (m.state === 'done') out.push({ name: '📼 BIENTÔT\nRediffusion', title: ['Pas encore publiée.', 'Elle apparaît ici dès que', 'la vidéo est en ligne.'].join('\n'), externalUrl: gameOf(m).host });
-    else {
+    else if (m.state === 'live' || m.state === 'unknown' || m.startTime < now) {
+      out.push({ name: 'Direct indisponible', title: 'Aucun direct confirmé pour ce match. Consulte le calendrier officiel.', externalUrl: gameOf(m).host });
+    } else {
       const plan = channelsFor(m, S).filter(c => c.team).map(c => c.label);
       out.push({ name: '⏳ À VENIR\n' + M.fmtHour(m.startTime), title: ['Début ' + M.fmtDate(m.startTime), 'Les lives Twitch arrivent', 'ici au début du match.', plan.length ? '📡 Co-stream : ' + plan.slice(0, 3).join(', ') : ''].filter(Boolean).join('\n'), externalUrl: gameOf(m).host });
     }

@@ -3,6 +3,7 @@
 const store = require('../lib/store');
 const prefs = require('./prefs');
 const CHANNELS = require('./channels');
+const { parisToMs } = require('./model');
 
 const DEF = {
   enabled: false,
@@ -55,7 +56,9 @@ function clean(o = {}) {
     const ev = (Array.isArray(F.events) ? F.events : []).slice(0, 30).map(e => ({
       id: str(e && e.id, 40) || Math.random().toString(36).slice(2, 8), comp: ['fnmajor', 'fnworld', 'fnewc'].includes(e && e.comp) ? e.comp : 'fnmajor', name: str(e && e.name, 60), logo: /^https:\/\//.test(e && e.logo || '') ? str(e.logo, 300) : '',
       channels: (Array.isArray(e && e.channels) ? e.channels : []).map(x => str(x, 25).toLowerCase().replace(/^@/, '')).filter(x => /^[a-z0-9_]{3,25}$/.test(x)).slice(0, 8),
-      sessions: (Array.isArray(e && e.sessions) ? e.sessions : []).slice(0, 30).map(s => ({ name: str(s && s.name, 40), stage: str(s && s.stage, 30), start: str(s && s.start, 25), end: str(s && s.end, 25) })).filter(s => s.start),
+      sessions: (Array.isArray(e && e.sessions) ? e.sessions : []).slice(0, 30).filter(s => str(s?.start, 25)).map((s, i) => ({
+        id: /^[\w-]{1,24}$/.test(s.id || '') ? String(s.id) : String(i), name: str(s.name, 40), stage: str(s.stage, 30), start: str(s.start, 25), end: str(s.end, 25),
+      })),
     })).filter(e => e.name && e.sessions.length);
     const logos = {}; for (const k of ['fnmajor', 'fnworld', 'fnewc']) { const v = str(F.logos && F.logos[k], 300); if (/^https:\/\//.test(v)) logos[k] = v; }
     const sg = F.suggest === undefined ? DEF.fortnite.suggest : (Array.isArray(F.suggest) ? F.suggest : []).slice(0, 20).map(x => ({ login: str(x && x.login, 25).toLowerCase().replace(/^@/, ''), label: str(x && x.label, 30), lang: x && x.lang === 'EN' ? 'EN' : 'FR' })).filter(x => /^[a-z0-9_]{3,25}$/.test(x.login)).map(x => ({ ...x, label: x.label || x.login }));
@@ -87,6 +90,25 @@ function load() {
 
 async function save(patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Réglages Esport invalides.');
+  if (patch.fortnite && Object.hasOwn(patch.fortnite, 'events')) {
+    const events = patch.fortnite.events;
+    if (!Array.isArray(events) || events.length > 30) throw new Error('30 événements Fortnite maximum.');
+    const ids = new Set();
+    for (const event of events) {
+      const id = str(event?.id, 40), name = str(event?.name, 60), sessions = event?.sessions;
+      if (!name || !Array.isArray(sessions) || !sessions.length || sessions.length > 30) throw new Error('Renseigne un nom et au moins une session par événement Fortnite.');
+      if (id && ids.has(id)) throw new Error('Deux événements Fortnite ont le même identifiant.');
+      if (id) ids.add(id);
+      const sessionIds = new Set();
+      for (let i = 0; i < sessions.length; i++) {
+        const session = sessions[i], sid = /^[\w-]{1,24}$/.test(session?.id || '') ? String(session.id) : String(i);
+        const start = parisToMs(str(session?.start, 25)), end = parisToMs(str(session?.end, 25));
+        if (sessionIds.has(sid)) throw new Error('Deux sessions ont le même identifiant pour « ' + name + ' ».');
+        sessionIds.add(sid);
+        if (start === null || (session?.end && (end === null || end <= start))) throw new Error('Vérifie les dates des sessions de « ' + name + ' ». La fin doit suivre le début.');
+      }
+    }
+  }
   const current = load();
   const settings = clean({ ...current, ...patch, feat: { ...current.feat, ...patch.feat }, fortnite: { ...current.fortnite, ...patch.fortnite } });
   await store.setKey(KEY, JSON.stringify(settings));

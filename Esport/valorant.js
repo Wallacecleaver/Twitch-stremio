@@ -7,18 +7,19 @@ const { yearOf, slug } = require('./model');
 const BASE = process.env.VAL_API || 'https://esports-api.service.valorantesports.com/persisted/val';
 const KEY = process.env.VAL_API_KEY || '0TvQnueqKa5mxJntVWt0w4LpLfEkrV1Ta8rQBb9Z'; // clé publique utilisée par le site officiel
 const LOL_BASE = process.env.LOL_API || 'https://esports-api.lolesports.com/persisted/gw'; // même passerelle Riot pour League of Legends
-const TIMEOUT = 8000;
+const TIMEOUT = 8000, SCHEDULE_TIMEOUT = 12000;
 const HOST = { val: 'valorantesports.com', lol: 'lolesports.com' };
 
-async function call(path, params = {}, game = 'val') {
-  const r = await fetch((game === 'lol' ? LOL_BASE : BASE) + '/' + path + '?' + new URLSearchParams({ hl: 'fr-FR', ...(game === 'lol' ? {} : { sport: 'val' }), ...params }), { headers: { 'x-api-key': KEY }, signal: AbortSignal.timeout(TIMEOUT) });
+async function call(path, params = {}, game = 'val', signal = AbortSignal.timeout(TIMEOUT)) {
+  const r = await fetch((game === 'lol' ? LOL_BASE : BASE) + '/' + path + '?' + new URLSearchParams({ hl: 'fr-FR', ...(game === 'lol' ? {} : { sport: 'val' }), ...params }), { headers: { 'x-api-key': KEY }, signal });
   if (!r.ok) throw new Error(HOST[game] + ' ' + path + ' : HTTP ' + r.status);
-  const j = await r.json().catch(() => ({}));
-  return j.data || {};
+  const j = await r.json();
+  if (!j?.data || typeof j.data !== 'object') throw new Error(HOST[game] + ' ' + path + ' : réponse inattendue');
+  return j.data;
 }
 
 // ----- compétitions : quelle ligue appartient à quelle compétition ? -----
-const LOL_COMPS = ['lolw', 'lec', 'lolewc'], FN_COMPS = ['fnmajor', 'fnworld', 'fnewc'];
+const LOL_COMPS = ['lolw', 'lec', 'lfl', 'lolewc'], FN_COMPS = ['fnmajor', 'fnworld', 'fnewc'];
 const EXCLUDE = /challengers|ascension|collegiate|academy|academie|universit|qualifier|open qualifier/i;
 function classify(league, extra = []) {
   const t = (String(league.name || '') + ' ' + String(league.slug || '')).toLowerCase().replace(/_/g, ' ').replace(/-/g, ' ');
@@ -31,18 +32,18 @@ function classify(league, extra = []) {
   return null;
 }
 
-// League of Legends : Worlds / MSI (compétition « lolw ») et LEC (« lec »). Les autres ligues ne sont pas proposées.
+// League of Legends : Worlds / MSI, LEC, LFL et EWC.
 function classifyLol(league) {
   const t = String(league.slug || league.name || '').toLowerCase().replace(/[\s_]+/g, '-');
-  if (t === 'lec') return 'lec';
+  if (t === 'lec' || t === 'lfl') return t;
   if (['worlds', 'msi', 'first-stand'].includes(t)) return 'lolw';
   if (/esports-world-cup|^ewc/.test(t) || /esports world cup|\bewc\b/i.test(String(league.name || ''))) return 'lolewc';
   return null;
 }
 let lolMemo = null;
-async function lolLeagues() {
-  if (!lolMemo || lolMemo.exp < Date.now()) {
-    const l = ((await call('getLeagues', {}, 'lol')).leagues || []).map(x => ({ id: x.id, slug: x.slug, name: x.name, image: x.image ? String(x.image).replace(/^http:\/\/(?!localhost)/, 'https://') : null, game: 'lol' }));
+async function lolLeagues(force) {
+  if (force || !lolMemo || lolMemo.exp < Date.now()) {
+    const l = (await call('getLeagues', {}, 'lol')).leagues.map(x => ({ id: x.id, slug: x.slug, name: x.name, image: x.image ? String(x.image).replace(/^http:\/\/(?!localhost)/, 'https://') : null, game: 'lol' }));
     lolMemo = { v: l, exp: Date.now() + 6 * 3600e3 };
   }
   return lolMemo.v.map(l => ({ ...l, comp: classifyLol(l) })).filter(l => l.comp);
@@ -59,7 +60,8 @@ async function lolTournaments(lg) {
   trnMemo.set(lg.id, { v, exp: Date.now() + (v.length ? 6 * 3600e3 : 10 * 60e3) });
   return v;
 }
-const trnOf = (list, t0) => list.filter(t => t.start - 36 * 3600e3 <= t0 && t0 <= t.end)[0] || [...list].reverse().find(t => t.start <= t0) || null;
+const trnOf = (list, t0) => list.find(t => t.start <= t0 && t0 <= t.end)
+  || list.find(t => t.start - 36 * 3600e3 <= t0 && t0 < t.start) || null;
 function trnName(lg, slugT, year) {
   const ls = String(lg.slug).toLowerCase().split(/[-_\s]+/);
   const rest = String(slugT).toLowerCase().split(/[-_\s]+/).filter((w, i) => w && !/^20\d\d$/.test(w) && !(i < ls.length && ls.includes(w))).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
@@ -67,17 +69,17 @@ function trnName(lg, slugT, year) {
 }
 
 let leaguesMemo = null;
-async function leagues(extra = []) {
-  if (!leaguesMemo || leaguesMemo.exp < Date.now()) {
-    const l = ((await call('getLeagues')).leagues || []).map(x => ({ id: x.id, slug: x.slug, name: x.name, image: x.image ? String(x.image).replace(/^http:\/\/(?!localhost)/, 'https://') : null }));
+async function leagues(extra, force) {
+  if (force || !leaguesMemo || leaguesMemo.exp < Date.now()) {
+    const l = (await call('getLeagues')).leagues.map(x => ({ id: x.id, slug: x.slug, name: x.name, image: x.image ? String(x.image).replace(/^http:\/\/(?!localhost)/, 'https://') : null }));
     leaguesMemo = { v: l, exp: Date.now() + 6 * 3600e3 };
   }
   return leaguesMemo.v.map(l => ({ ...l, comp: classify(l, extra) })).filter(l => l.comp);
 }
 
-function toMatch(ev, lg, startYear, trns) {
+function toMatch(ev, lg, trns) {
   const m = ev.match, t0 = Date.parse(ev.startTime), year = yearOf(t0), L = ev.league || lg, game = lg.game || 'val', tr = trns && trns.length ? trnOf(trns, t0) : null;
-  const teams = (m.teams || []).map(t => ({ name: t.name, code: t.code, logo: t.image ? String(t.image).replace(/^http:\/\/(?!localhost)/, 'https://') : null, score: t.result ? t.result.gameWins : null, win: t.result ? t.result.outcome === 'win' : null }));
+  const teams = (Array.isArray(m.teams) ? m.teams : []).filter(t => t?.name).map(t => ({ name: t.name, code: t.code, logo: t.image ? String(t.image).replace(/^http:\/\/(?!localhost)/, 'https://') : null, score: t.result ? t.result.gameWins : null, win: t.result ? t.result.outcome === 'win' : null }));
   return {
     id: game + '~' + m.id, raw: String(m.id), game, year, comp: lg.comp,
     league: { slug: lg.slug, name: lg.name, image: lg.image },
@@ -88,38 +90,74 @@ function toMatch(ev, lg, startYear, trns) {
   };
 }
 
-async function leagueMatches(lg, { pages = 6, startYear = 2026 } = {}) {
-  const game = lg.game || 'val', trns = game === 'lol' ? await lolTournaments(lg) : null;
-  const first = await call('getSchedule', { leagueId: lg.id }, game);
-  let events = [...(((first.schedule || {}).events) || [])];
-  const pg = (first.schedule || {}).pages || {};
-  for (const dir of ['older', 'newer']) {
-    let token = pg[dir];
-    for (let i = 0; token && i < pages; i++) {
-      try { const p = (await call('getSchedule', { leagueId: lg.id, pageToken: token }, game)).schedule || {}; events = events.concat(p.events || []); token = p.pages && p.pages[dir]; } catch { break; }
+async function leagueMatches(lg, { startYear, signal }) {
+  const game = lg.game || 'val';
+  const schedule = async (token) => {
+    const data = await call('getSchedule', { leagueId: lg.id, ...(token && { pageToken: token }) }, game, signal);
+    if (!Array.isArray(data.schedule?.events)) throw new Error(HOST[game] + ' : calendrier invalide');
+    return data.schedule;
+  };
+  const [first, tournaments] = await Promise.all([schedule(), game === 'lol' ? lolTournaments(lg) : []]);
+  const errors = [];
+  const follow = async dir => {
+    const events = [], seen = new Set();
+    let token = first.pages?.[dir];
+    while (token && seen.size < 6 && !seen.has(token)) {
+      seen.add(token);
+      try {
+        const page = await schedule(token);
+        events.push(...page.events);
+        token = page.pages?.[dir];
+        if (dir === 'older' && page.events.length && page.events.every(e => {
+          const date = Date.parse(e?.startTime);
+          return Number.isFinite(date) && yearOf(date) < startYear;
+        })) break;
+      } catch {
+        errors.push(lg.name + ' · page ' + (dir === 'older' ? 'précédente' : 'suivante') + ' indisponible');
+        break;
+      }
     }
+    return events;
+  };
+  const pages = await Promise.all([follow('older'), follow('newer')]);
+  const seen = new Set(), matches = [];
+  const states = new Set(['unstarted', 'inProgress', 'completed']);
+  for (const e of first.events.concat(...pages)) {
+    const id = String(e?.match?.id || ''), date = Date.parse(e?.startTime);
+    if (e?.type !== 'match' || !states.has(e.state) || !/^\d{1,40}$/.test(id) || seen.has(id) || !Number.isFinite(date) || yearOf(date) < startYear) continue;
+    seen.add(id);
+    matches.push(toMatch(e, lg, tournaments));
   }
-  const seen = new Set(), out = [];
-  for (const e of events) {
-    if (e.type !== 'match' || !e.match || !e.startTime || seen.has(e.match.id)) continue;
-    if (yearOf(Date.parse(e.startTime)) < startYear) continue;
-    seen.add(e.match.id); out.push(toMatch(e, lg, startYear, trns));
-  }
-  return out;
+  return { matches, errors };
 }
 
 // Tous les matchs des compétitions voulues (une ligue qui plante n'empêche pas les autres).
 // Retourne { matches, leagues, errors } ; lève une erreur seulement si rien n'a pu être lu.
-async function matches({ comps, extra = [], startYear = 2026 } = {}) {
+async function matches({ comps, extra = [], startYear = 2026, force = false } = {}) {
   const wantLol = !comps || comps.some(c => LOL_COMPS.includes(c)), wantVal = !comps || comps.some(c => !LOL_COMPS.includes(c) && !FN_COMPS.includes(c));
   if (comps && !wantVal && !wantLol) return { matches: [], leagues: [], errors: [] };
-  const [va, lo] = await Promise.allSettled([wantVal ? leagues(extra) : [], wantLol ? lolLeagues() : []]);
+  const [va, lo] = await Promise.allSettled([wantVal ? leagues(extra, force) : [], wantLol ? lolLeagues(force) : []]);
   const all = [...(va.status === 'fulfilled' ? va.value : []), ...(lo.status === 'fulfilled' ? lo.value : [])].filter(l => !comps || comps.includes(l.comp));
-  if (!all.length) { if (va.status === 'rejected') throw va.reason; if (lo.status === 'rejected') throw lo.reason; throw new Error('aucune ligue reconnue'); }
-  const res = await Promise.allSettled(all.map(l => leagueMatches(l, { startYear })));
-  const ok = res.filter(r => r.status === 'fulfilled'), errors = [va, lo].filter(r => r.status === 'rejected').map(r => 'ligues : ' + r.reason.message).concat(res.map((r, i) => r.status === 'rejected' ? all[i].name + ' : ' + r.reason.message : null).filter(Boolean));
+  if (!all.length) {
+    if (va.status === 'rejected') throw va.reason;
+    if (lo.status === 'rejected') throw lo.reason;
+    return { matches: [], errors: [] };
+  }
+  const signal = AbortSignal.timeout(SCHEDULE_TIMEOUT);
+  const res = await Promise.allSettled(all.map(l => leagueMatches(l, { startYear, signal })));
+  const ok = res.filter(r => r.status === 'fulfilled');
   if (!ok.length) throw res[0].reason;
-  return { matches: ok.flatMap(r => r.value).sort((a, b) => a.startTime - b.startTime), leagues: all.map(l => ({ slug: l.slug, name: l.name, comp: l.comp, game: l.game || 'val', image: l.image || null })), errors };
+  const incomplete = [], errors = [];
+  res.forEach((result, i) => {
+    if (result.status === 'rejected') {
+      incomplete.push(all[i].slug);
+      errors.push(all[i].name + ' · calendrier indisponible');
+    } else if (result.value.errors.length) {
+      incomplete.push(all[i].slug);
+      errors.push(...result.value.errors);
+    }
+  });
+  return { matches: ok.flatMap(r => r.value.matches).sort((a, b) => a.startTime - b.startTime), errors, incomplete };
 }
 
 // ----- Rediffusions : vidéos Twitch officielles de chaque manche -----

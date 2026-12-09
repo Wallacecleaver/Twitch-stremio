@@ -5,9 +5,9 @@ const CLIENT_ID = 'kimne78kx3ncx6brgo4mv6wki5h1ko'; // identifiant public du lec
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 const LOGIN_RE = /^[a-z0-9_]{3,25}$/;
 
-async function gql(query) {
+async function gql(query, signal = AbortSignal.timeout(8000)) {
   const headers = { 'Client-ID': CLIENT_ID, 'Content-Type': 'application/json', 'User-Agent': UA };
-  const r = await fetch(GQL, { method: 'POST', headers, body: JSON.stringify({ query }), signal: AbortSignal.timeout(8000) });
+  const r = await fetch(GQL, { method: 'POST', headers, body: JSON.stringify({ query }), signal });
   if (!r.ok) throw new Error('Twitch : HTTP ' + r.status);
   const j = await r.json().catch(() => ({}));
   if (!j.data) throw new Error('Twitch : réponse vide' + (j.errors && j.errors[0] ? ' (' + String(j.errors[0].message).slice(0, 80) + ')' : ''));
@@ -15,16 +15,25 @@ async function gql(query) {
 }
 
 // ----- qui est en direct ? (une seule requête pour toutes les chaînes) -----
-const liveCache = { v: null, k: '', exp: 0 };
-async function liveStatus(logins) {
-  const list = [...new Set(logins.filter(l => LOGIN_RE.test(l)))], k = list.join(',');
-  if (liveCache.v && liveCache.k === k && liveCache.exp > Date.now()) return liveCache.v;
+const liveCache = new Map();
+async function liveStatus(logins, signal) {
+  const list = [...new Set(logins.filter(l => LOGIN_RE.test(l)))].sort(), k = list.join(',');
   if (!list.length) return {};
+  const cached = liveCache.get(k);
+  if (cached?.exp > Date.now()) return cached.promise;
   const q = 'query { ' + list.map((l, i) => 'c' + i + ': user(login: ' + JSON.stringify(l) + ') { login displayName profileImageURL(width: 150) stream { title viewersCount game { displayName } } }').join(' ') + ' }';
-  const d = await gql(q), out = {};
-  list.forEach((l, i) => { const u = d['c' + i]; if (u) out[l] = { login: u.login || l, name: u.displayName || l, avatar: u.profileImageURL || '', live: !!u.stream, viewers: u.stream ? Number(u.stream.viewersCount) || 0 : 0, title: u.stream ? u.stream.title || '' : '', game: u.stream && u.stream.game ? u.stream.game.displayName : '' }; });
-  liveCache.v = out; liveCache.k = k; liveCache.exp = Date.now() + 30000;
-  return out;
+  const entry = {
+    exp: Date.now() + 30000,
+    promise: gql(q, signal).then(d => Object.fromEntries(list.flatMap((l, i) => {
+      const { displayName, stream } = d['c' + i] || {};
+      if (!stream) return [];
+      return [[l, { login: l, name: displayName || l, live: true, viewers: Number(stream.viewersCount) || 0, title: stream.title || '', game: stream.game?.displayName || '' }]];
+    }))),
+  };
+  if (liveCache.size >= 24) liveCache.delete(liveCache.keys().next().value);
+  liveCache.set(k, entry);
+  entry.promise.catch(() => { if (liveCache.get(k) === entry) liveCache.delete(k); });
+  return entry.promise;
 }
 
 // ----- archives (rediffusions) d'une chaîne -----
@@ -43,7 +52,7 @@ function partsForWindow(arcs, from, to) {
   const out = [];
   for (const a of arcs.slice().sort((x, y) => x.start - y.start)) {
     const end = a.start + a.len * 1000;
-    if (end < from || a.start > to) continue;
+    if (a.len <= 0 || !/^\d{1,20}$/.test(a.id) || end <= from || a.start >= to) continue;
     out.push({ v: a.id, s: Math.max(0, Math.floor((from - a.start) / 1000)), e: Math.min(a.len, Math.ceil((to - a.start) / 1000)) });
   }
   return out;
