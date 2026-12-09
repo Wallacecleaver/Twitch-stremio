@@ -179,6 +179,12 @@ pre{background:var(--bg2);border:1px solid var(--bs);border-radius:var(--r);padd
  <p class="dim" style="font-size:.8rem;margin-top:14px">Mot de passe oublié : « Réinitialiser » retire le mot de passe du profil. La personne se reconnecte avec son identifiant en laissant le mot de passe vide, puis en choisit un nouveau. Son addon déjà installé ne change pas.</p>
 </div>
 
+<div class="page" id="p-methods">
+ <div class="hero"><div><h1>Secours Twitch</h1><p>Les moyens anti-pub en dehors des relais : secours Twitch, compte lié et rediffusion du live.</p></div></div>
+ <div class="sec"><div class="sh"><div class="stt">Depuis les vraies lectures</div><span class="dim" style="font-size:.78rem">compteurs depuis la dernière remise à zéro</span></div><div class="sb"><div class="us" id="mtStats"></div><div class="ah">Secours Twitch qui ont répondu</div><div class="tw" id="mtWins"></div></div></div>
+ <div class="sec"><div class="sh"><div class="stt">Tester maintenant</div><div class="ctl"><input id="mtCh" placeholder="chaîne en direct" size="22" maxlength="25" autocomplete="off"><button class="btn pr" id="mtGo" type="button">Tester</button></div></div><div class="sb np tw" id="mtOut"><div class="empty">Entre une chaîne en direct puis lance le test.</div></div></div>
+</div>
+
 <div class="page" id="p-relays">
  <div class="hero"><div><h1>Relais</h1><p>Active ou coupe chaque relais sans pub, et vois lesquels répondent vraiment.</p></div></div>
  <div class="sec"><div class="sh"><div class="stt"><svg viewBox="0 0 24 24"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/></svg>Relais sans pub<span class="cnt" id="rlN">0</span></div><div class="ctl"><span class="dim" style="font-size:.78rem">Réussite calculée sur les vraies lectures</span><button class="btn" id="rlAll" type="button">Tout activer</button></div></div><div class="sb np tw" id="relst"></div></div>
@@ -428,10 +434,10 @@ pre{background:var(--bg2);border:1px solid var(--bs);border-radius:var(--r);padd
 /*{{ANNJS}}*/
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const IC={pub:'M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z',alerts:'M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 0 0-5-5.92V4a1 1 0 0 0-2 0v1.08A6 6 0 0 0 6 11v5l-2 2v1h16v-1z',seg:'M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z',dash:'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z',users:'M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z',relays:'M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z',logs:'M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-6 10H6v-2h8v2zm4-4H6v-2h12v2z',acct:'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',diag:'M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.99 5.99 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM10 17l-3.5-3.5 1.41-1.41L10 14.17l4.59-4.59L16 11l-6 6z',site:'M3 5h18v14H3V5zm2 2v10h14V7H5zm2 2h6v2H7V9zm0 4h10v2H7v-2z',set:'M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.5.5 0 0 0-.48-.41h-3.84a.5.5 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.5.5 0 0 0-.59.22L2.74 8.87a.5.5 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z'};
-const TABS=['dash','users','logs','playback','pub','relays','seg','diag','alerts','site','set'];
+const TABS=['dash','users','logs','playback','pub','methods','relays','seg','diag','alerts','site','set'];
 // Familles du menu : [clé, libellé, [pages]]. Une famille à plusieurs pages affiche des sous-onglets.
-const GROUPS=[['dash','Dashboard',['dash']],['users','Utilisateurs',['users']],['logs','Journaux',['logs','playback']],['pub','Anti-pub',['pub','relays']],['seg','Vidéo',['seg','diag']],['alerts','Alertes',['alerts']],['site','Page config',['site']],['set','Paramètres',['set']]];
-const SUB={logs:'Activité',playback:'Lectures',pub:'Veille pub',relays:'Relais',seg:'Cloudflare',diag:'Diagnostic'},lastSub={};
+const GROUPS=[['dash','Dashboard',['dash']],['users','Utilisateurs',['users']],['logs','Journaux',['logs','playback']],['pub','Anti-pub',['pub','methods','relays']],['seg','Vidéo',['seg','diag']],['alerts','Alertes',['alerts']],['site','Page config',['site']],['set','Paramètres',['set']]];
+const SUB={logs:'Activité',playback:'Lectures',pub:'Veille pub',methods:'Secours Twitch',relays:'Relais',seg:'Cloudflare',diag:'Diagnostic'},lastSub={};
 const groupOf=k=>GROUPS.find(g=>g[2].includes(k));
 $('#tabs').innerHTML=GROUPS.map(([g,l])=>'<button class="tab" data-g="'+g+'"><svg viewBox="0 0 24 24"><path d="'+(IC[g]||IC.logs)+'"/></svg>'+l+(g==='logs'?'<span class="c" id="errN" hidden></span>':g==='pub'?'<span class="c" id="adN" hidden></span>':'')+'</button>').join('');
 function showNav(k){
@@ -809,6 +815,7 @@ function render(){
  const st=S.stats,g=k=>st[k]||0,D=S.days,inc=S.logs.filter(l=>l.k==='incident'||(l.k==='test'&&l.verdict!=='ok'&&l.verdict!=='hors ligne'));
  $('#ban').innerHTML=(S.persistent?'':'<div class="banner w">Stockage temporaire : les données ne sont pas enregistrées sur le disque.</div>')+(S.lastError?'<div class="banner e">Erreur de stockage : '+esc(S.lastError)+'</div>':'');
  UP0=S.up;UPAT=Date.now();$('#upt').textContent=dur(S.up);const vv=S.sys&&S.sys.version;if(vv)$('#ver').textContent='v'+vv;
+ renderMethods(st);
  const rel=g('stream_relay'),off=g('stream_official');
 const v1=D.map(d=>g('d:'+d+':stream')),v2=D.map(d=>g('d:'+d+':incident')),mx=Math.max(1,...v1,...v2),L=v1.length-1;
  const spk=(vals,col)=>{const m=Math.max(1,...vals),pts=vals.map((v,i)=>[Math.round(i*100/Math.max(1,vals.length-1)),Math.round(26-v/m*22)]),l=pts.map(q=>q.join(',')).join(' ');return '<svg class="sp" viewBox="0 0 100 30" preserveAspectRatio="none"><polygon points="0,30 '+l+' 100,30" fill="'+col+'" opacity=".14"/><polyline points="'+l+'" fill="none" stroke="'+col+'" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>'};
@@ -905,6 +912,18 @@ $('#rf').onchange=schedule;
 $('#pause').onclick=()=>{paused=!paused;$('#pause').textContent=paused?'Reprendre':'Pause';$('#live').classList.toggle('off',paused);$('#live span').textContent=paused?'En pause':'En direct'};
 const wipe=what=>async()=>{if(!confirm(what==='logs'?'Vider le journal ?':'Tout remettre à zéro (statistiques, journal, utilisateurs) ?'))return;await api('reset?what='+what,{method:'POST'});toast('Fait');load()};
 $('#clr').onclick=$('#rlogs').onclick=wipe('logs');$('#rall').onclick=wipe('all');
+/* secours Twitch */
+function renderMethods(st){
+ const g=k=>st[k]||0,cell=(v,l)=>'<div><b>'+n(v)+'</b><span>'+l+'</span></div>';
+ $('#mtStats').innerHTML=cell(g('midad_swap'),'Secours trouvés')+cell(g('midad_echec'),'Rafraîchissements avec pub')+cell(g('midad_pre'),'Annonces de pub vues')+cell(g('midad'),'Rafraîchissements remplacés')+cell(g('vodlive'),'Lectures en rediffusion')+cell(g('vodlive_repli'),'Rediffusions en échec');
+ const rows=Object.entries(st).filter(([k])=>k.startsWith('backup|')).sort((a,b)=>b[1]-a[1]);
+ $('#mtWins').innerHTML=rows.length?'<table><thead><tr><th>Secours</th><th class="r">Réponses retenues</th></tr></thead><tbody>'+rows.map(([k,v])=>'<tr><td>'+esc(k.slice(7))+'</td><td class="r">'+n(v)+'</td></tr>').join('')+'</tbody></table>':'<div class="empty">Aucun secours utilisé pour le moment.</div>';
+}
+$('#mtGo').onclick=async()=>{const c=$('#mtCh').value.trim().toLowerCase();if(!c)return;const b=$('#mtGo'),out=$('#mtOut');b.disabled=true;out.innerHTML='<div class="empty">Test en cours…</div>';
+ try{const r=await api('methods?channel='+encodeURIComponent(c));
+  if(!r.detail){out.innerHTML='<div class="empty">'+esc(r.erreur||r.error||'Test impossible')+'</div>';return}
+  out.innerHTML='<table><thead><tr><th>Moyen</th><th>État</th><th>Meilleure qualité</th><th>Pub en ce moment</th><th class="r">Temps</th></tr></thead><tbody>'+r.detail.map(d=>'<tr><td>'+esc(d.nom)+'</td><td><span class="pill '+(d.ok?'ok':'ko')+'">'+(d.ok?'OK':'Échec')+'</span>'+(d.detail?' <span class="dim">'+esc(d.detail)+'</span>':'')+'</td><td>'+(d.hauteur?esc(d.hauteur+'p '+(pbCodec[d.codec]||'')):'–')+'</td><td>'+(d.pubs===undefined?'–':d.pubs?'<span class="pill ko">oui</span>':'<span class="pill ok">non</span>')+'</td><td class="r">'+(d.ms!=null?d.ms+' ms':'–')+'</td></tr>').join('')+'</tbody></table>';
+ }catch{out.innerHTML='<div class="empty">Test impossible.</div>'}finally{b.disabled=false}};
 /* relais */
 $('#rgo').onclick=async()=>{const c=$('#rch').value.trim();if(!c)return;const b=$('#rgo');b.disabled=true;$('#relout').innerHTML='<div class="empty">Test en cours…</div>';const r=await api('relays?channel='+encodeURIComponent(c));b.disabled=false;
  if(r.erreur)return $('#relout').innerHTML='<div class="empty">'+esc(r.erreur)+'</div>';

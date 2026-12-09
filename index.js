@@ -305,6 +305,41 @@ async function relayReport(login) {
   const direct = await liveStream(login).then(async d => d.offline ? { hors_ligne: true } : { officiel: await inspect({ text: await fetch(d.url, { headers: { 'User-Agent': UA } }).then(x => x.text()), url: d.url }) }, e => ({ officiel_erreur: e.message }));
   return { chaine: login, relais_valides: rows.filter(r => r.ok).length, sur: rows.length, flux_officiel: direct, detail: rows.filter(r => r.ok).concat(rows.filter(r => !r.ok).map(r => ({ relais: r.relais, ok: false, erreur: r.erreur }))) };
 }
+// Test à la demande des moyens anti-pub hors relais (dashboard › Anti-pub › Secours Twitch).
+async function methodsReport(login) {
+  if (!LOGIN_RE.test(login)) return { erreur: 'nom de chaîne invalide' };
+  const auth = await ownerToken().catch(() => null), codecs = 'av1,h265,h264';
+  const row = async (nom, load) => {
+    const t0 = Date.now();
+    try {
+      const r = await load();
+      if (r.offline) return { nom, ok: false, ms: Date.now() - t0, detail: 'chaîne hors ligne' };
+      const best = variantsOf(absolutize(r.text, r.url)).filter(v => !v.audio).sort(byQuality)[0];
+      if (!best) throw new Error('flux indisponible');
+      const m = await fetch(best.url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(4000) }), text = await m.text();
+      if (!m.ok || !isPlayableMedia({ ok: true, text })) throw new Error('flux indisponible');
+      return { nom, ok: true, ms: Date.now() - t0, hauteur: best.h, codec: best.codec, pubs: AD_RE.test(text) };
+    } catch (e) { return { nom, ok: false, ms: Date.now() - t0, detail: playbackLog.failure(e).result }; }
+  };
+  const replay = async () => {
+    const t0 = Date.now(), nom = 'Rediffusion du live (Adblock VOD)';
+    const cfg = cfgLib.forTier(cfgLib.playback(cfgLib.normalize({ hevc: true, modes: { high: 'vod' } }), FEAT), 'high');
+    const { replay: r, replayNote } = await liveReplay(login, { ...cfg, vod: true }, auth);
+    if (!r) return { nom, ok: false, ms: Date.now() - t0, detail: replayNote || 'indisponible' };
+    const best = variantsOf(r.text).filter(v => !v.audio).sort(byQuality)[0];
+    return { nom, ok: true, ms: Date.now() - t0, hauteur: best?.h, codec: best?.codec, pubs: false };
+  };
+  const rows = await Promise.all([
+    row('Flux officiel sans compte', () => liveOnce(login, 'site', null)),
+    auth ? row('Secours compte Twitch', () => accountBackup(login, auth)) : { nom: 'Secours compte Twitch', ok: false, detail: 'aucun compte lié dans Paramètres › Compte Twitch' },
+    ...SHADOW_HD.map(c => row('Secours ' + c.label, async () => {
+      const tk = await accessToken(login, c.type, c.cid || GQL_CLIENT_ID, { persisted: true, platform: c.platform, ua: c.ua });
+      return liveOnce(login, c.type, { _exact: 1, allow_source: 'true', allow_audio_only: 'true', fast_bread: 'true', include_unavailable: 'true', multigroup_video: 'false', platform: c.platform, playlist_include_framerate: 'true', supported_codecs: codecs }, tk, true);
+    })),
+    replay(),
+  ]);
+  return { chaine: login, detail: rows };
+}
 // Secours façon Swap+ : si le flux principal est inutilisable ou annonce une pub, on essaie les autres lecteurs Twitch.
 const AD_RE = /stitched-ad|twitch-stitched|X-TV-TWITCH-AD|#EXTINF:[\d.]+,\s*(?:Amazon|Adform|DCM)\b|#EXT-X-SCTE35|CUE-OUT|^https?:\/\/\S*(?:\/adsquared\/|\/_404\/|\/processing)/im; // marqueurs du script Twitch Guard 1.16.2 (pas twitch-maf-ad : pub latérale, sans effet sur la vidéo)
 const AD_SEG_RE = /#EXTINF:[\d.]+,\s*(?:Amazon|Adform|DCM)\b|^https?:\/\/\S*(?:\/adsquared\/|\/_404\/|\/processing)/im; // morceaux de pub présents dans la liste (≠ simple annonce : balise DATERANGE posée ~2 s avant)
@@ -1127,6 +1162,7 @@ async function findAdFree(live) {
   selected ||= high ? await shortPlaybackProbe(firstProxy(login, true, select), 1400) : await firstProxy(login, false, select);
   if (!selected && !high) selected = await liveOnce(login, 'site', null).then(select);
   if (!selected) throw new Error('qualité compatible absente');
+  if (selected.source?.name === 'Secours compte Twitch') store.incr('backup|compte');
   store.incr('midad_swap');
   return selected;
 }
@@ -1748,7 +1784,7 @@ const adwatch = createAdwatch({
   official: login => liveOnce(login, 'site', null), variantsOf, absolutize, UA,
 });
 const kickRoute = makeKick({ send, json });
-const adminRoute = makeAdmin({ adwatch, pwHash: pw => pwHash(pw), send, json, relayReport, probe, segments: segmentsInfo, akeys, check: async (login, c, u) => { const n = cfgLib.playback(cfgLib.normalize(c || {}), FEAT); return checkStream(login, n, u || 'admin', 'admin', n.hevc ? await ownerToken() : null); }, account, alerts, config: () => ({
+const adminRoute = makeAdmin({ adwatch, pwHash: pw => pwHash(pw), send, json, relayReport, methodsReport, probe, segments: segmentsInfo, akeys, check: async (login, c, u) => { const n = cfgLib.playback(cfgLib.normalize(c || {}), FEAT); return checkStream(login, n, u || 'admin', 'admin', n.hevc ? await ownerToken() : null); }, account, alerts, config: () => ({
   relais: allProxies(),
   rows: [
     ['Version', require('./package.json').version, null],
