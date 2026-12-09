@@ -90,16 +90,17 @@ La fiche d'une chaîne propose des liens vers Twitch, le catalogue du jeu en cou
 **Qualité.**
 
 - Plafond de qualité (4K, 1440p, 1080p, 720p, 480p ou 360p) et option 60 i/s.
-- Pour le **1440p ou le 4K**, active HEVC / AV1 et choisis **Swap / VAFT** ou **Direct Twitch**. La qualité dépend de celle que Twitch fournit et de ton lecteur.
+- À l’étape **Options**, choisis un mode pour les lives jusqu’à **1080p** et un autre pour les lives **1440p / 4K**. TwitchIO sélectionne le groupe selon les qualités réellement disponibles dans les limites de ton profil. Si ton plafond est de 1080p ou moins, le formulaire affiche seulement le premier groupe.
+- Pour le **1440p ou le 4K**, active HEVC / AV1. Le 4K est disponible avec **Swap / VAFT** ou **Direct Twitch** quand Twitch fournit cette qualité et que ton lecteur la prend en charge.
 - **Mode ordinateur** : pour Stremio PC et Nuvio, avec le choix de qui télécharge la vidéo (voir [Worker Cloudflare](#-worker-cloudflare)).
 
-| Mode anti-pub | Lecture |
-| --- | --- |
-| **Swap+ (Shadow HLS)** | Jusqu’à 1080p. Essaie le secours Twitch avant les proxys. |
-| **Swap / VAFT** | Conserve la qualité native jusqu’au 4K lorsqu’il est disponible. Bascule pendant les pubs si un flux de secours compatible répond. |
-| **Adblock VOD en direct** | Lit la rediffusion accessible jusqu’à 1440p, avec environ 30 secondes de retard. Revient au direct si la rediffusion est indisponible. |
-| **Proxys HLS & Réseau** | Jusqu’à 1080p. Essaie les relais configurés avant le flux Twitch. |
-| **Désactivé (Direct Twitch)** | Lit le flux Twitch sans blocage publicitaire. |
+| Groupe | Mode anti-pub | Lecture |
+| --- | --- | --- |
+| Jusqu’à 1080p | **Swap+ (Shadow HLS)** | Essaie le secours Twitch avant les proxys. |
+| Jusqu’à 1080p | **Proxys HLS & Réseau** | Essaie les relais configurés avant le flux Twitch. |
+| 1440p / 4K | **Swap / VAFT** | Conserve la qualité native et bascule pendant les pubs si un flux de secours compatible répond. |
+| 1440p / 4K | **Adblock VOD en direct** | Lit la rediffusion accessible jusqu’à 1440p, avec environ 30 secondes de retard. Revient au direct si la rediffusion est indisponible. |
+| Les deux | **Désactivé (Direct Twitch)** | Lit le flux Twitch sans blocage publicitaire. |
 
 **Ton profil.** Les réglages sont dans le lien d'installation : pas de compte obligatoire. Un profil enregistré (`/u/<id>`, protégé par mot de passe) permet de retrouver et modifier ses réglages plus tard.
 

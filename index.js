@@ -193,9 +193,10 @@ async function liveOfficial(login) {
   try { const r = await liveOnce(login, 'popout', null); if (!r.offline && r.variants.length) return r; } catch { /* repli sur « site » */ }
   return liveOnce(login, 'site', null);
 }
-async function liveStream(login, hevc, oauth) {
+async function liveStream(login, hevc, oauth, profile) {
   if (!hevc && !oauth) return liveOfficial(login);
-  const ck = login + '|' + (oauth ? crypto.createHash('sha1').update(oauth).digest('hex').slice(0, 8) : ''), c = hevcCache.get(ck);
+  const account = oauth ? crypto.createHash('sha1').update(oauth).digest('hex').slice(0, 8) : '';
+  const ck = [login, account, profile?.cap, profile?.fps60].join('|'), c = hevcCache.get(ck);
   if (c && c.exp > Date.now()) return c.v;
   const dcm = /^(ac|tv):(.+)$/.exec(oauth || ''), raw = dcm ? dcm[2] : oauth; // connexion par code : le jeton n'est valable qu'avec l'identifiant de l'application qui l'a créé
   const dcc = dcm ? DC_CLIENTS.find(c => c.k === dcm[1]) : null;
@@ -212,7 +213,14 @@ async function liveStream(login, hevc, oauth) {
     r.tk = tk;
     return r;
   }));
-  const hOf = r => Math.max(0, ...r.variants.map(v => v.h));
+  const heights = new Map();
+  const hOf = r => {
+    if (!heights.has(r)) {
+      const variants = profile && r.text ? variantsOf(cfgLib.filterMaster(absolutize(r.text, r.url), profile, true)) : r.variants;
+      heights.set(r, Math.max(0, ...variants.filter(v => !v.audio).map(v => v.h)));
+    }
+    return heights.get(r);
+  };
   const ok = res.map((x, i) => ({ i, x })).filter(o => o.x.status === 'fulfilled').map(o => ({ i: o.i, r: o.x.value }));
   const tries = res.map((x, i) => (list[i].auth ? 'compte:' : '') + (x.status === 'fulfilled' ? (x.value.offline ? 'hors ligne' : hOf(x.value) + 'p') : 'échec (' + String(x.reason && x.reason.message).slice(0, 40) + ')'));
   if (!ok.length) throw res[0].reason;
@@ -407,15 +415,17 @@ async function liveAlternative(login, cfg, primary) {
   }
   return await preferredBackup(login, select, cfg.hevc) || bestProxy(login, cfg.hevc, cfg);
 }
-async function selectLiveSource(login, cfg, auth) {
+async function selectLiveSource(login, cfg, auth, checked) {
   if (cfg.liveAdMode === 'proxy') {
     const alternate = await bestProxy(login, false, cfg);
     if (alternate) return { primary: null, alternate };
   }
-  let primary, error;
-  try {
-    primary = cfg.adMode === 'direct' && !cfg.hevc ? await liveOnce(login, 'site', null) : await liveStream(login, cfg.hevc, cfg.hevc ? auth : null);
-  } catch (e) { error = e; }
+  let primary = checked, error;
+  if (!primary) {
+    try {
+      primary = cfg.adMode === 'direct' && !cfg.hevc ? await liveOnce(login, 'site', null) : await liveStream(login, cfg.hevc, cfg.hevc ? auth : null, cfg);
+    } catch (e) { error = e; }
+  }
   const alternate = cfg.relay && cfg.liveAdMode !== 'proxy' ? await liveAlternative(login, cfg, primary) : null;
   if (!primary && !alternate) throw error;
   return { primary, alternate };
@@ -460,12 +470,12 @@ function viaAddonSegments(text, origin, base, mode) { // morceaux et segment d'i
   }).join('\n');
 }
 const pcUrl = (origin, base, u, mode) => (mode === 'worker' ? segOrigin() : origin + base) + '/m/' + sealLib.seal(u) + '.m3u8';
-function liveMediaUrl(origin, base, url, login, v) {
-  const marker = [login, v.h || 0, v.bw || 0, v.codec || ''].join('~');
+function liveMediaUrl(origin, base, url, login, v, tier) {
+  const marker = [login, v.h || 0, v.bw || 0, v.codec || '', tier].join('~');
   // La décision anti-pub est prise par l'addon. Le mode de téléchargement des segments reste celui du profil.
   return pcUrl(origin, base, url + '#live=' + marker, 'direct');
 }
-function pcMaster(text, origin, base, mode, login) {
+function pcMaster(text, origin, base, mode, login, tier) {
   const L = text.split(/\r?\n/), out = [];
   for (let i = 0; i < L.length; i++) {
     if (L[i].startsWith('#EXT-X-MEDIA')) continue;
@@ -476,7 +486,7 @@ function pcMaster(text, origin, base, mode, login) {
       if (/^https?:/.test(u)) {
         const h = Number(L[i].match(/RESOLUTION=\d+x(\d+)/)?.[1] || 0);
         const bw = Number(L[i].match(/(?:^|[:,])BANDWIDTH=(\d+)/)?.[1] || 0);
-        url = login ? liveMediaUrl(origin, base, u, login, { h, bw, codec: cfgLib.videoCodec(L[i]) }) : pcUrl(origin, base, u, mode);
+        url = login ? liveMediaUrl(origin, base, u, login, { h, bw, codec: cfgLib.videoCodec(L[i]) }, tier) : pcUrl(origin, base, u, mode);
       }
       out.push(L[i].replace(/,?AUDIO="[^"]*"/, '').replace(/,?VIDEO="[^"]*"/, ''), url); i++;
     } else out.push(L[i]);
@@ -1073,7 +1083,7 @@ const isCleanMedia = r => isPlayableMedia(r) && !AD_RE.test(r.text);
 const liveAdReturn = createLiveAdReturn(fetchPlaylist, isCleanMedia);
 const closestVariant = (text, base, live) => {
   const master = cfgLib.filterMaster(absolutize(text, base), live.cfg, true);
-  const compatible = variantsOf(master).filter(v => !v.audio && (!live.codec || v.codec === live.codec || (live.codec === 'avc' && !v.codec)));
+  const compatible = variantsOf(master).filter(v => !v.audio && (!live.h || !v.h || v.h <= live.h) && (!live.codec || v.codec === live.codec || (live.codec === 'avc' && !v.codec)));
   return compatible.sort((a, b) => Math.abs(a.h - live.h) - Math.abs(b.h - live.h) || Math.abs(a.bw - live.bw) - Math.abs(b.bw - live.bw));
 };
 async function cleanMediaFrom(src, live) {
@@ -1187,9 +1197,18 @@ async function liveReplay(login, cfg, auth) {
     return id ? await vodMaster(id, auth, cfg) : null;
   } catch { store.incr('vodlive_repli'); return null; }
 }
-async function playbackSource(login, cfg, auth) {
+function sourceSettings(cfg, primary) {
+  const master = primary?.text ? cfgLib.filterMaster(absolutize(primary.text, primary.url), cfg, true) : '';
+  const height = Math.max(0, ...variantsOf(master).filter(v => !v.audio).map(v => v.h));
+  return cfgLib.forTier(cfg, height > 1080 ? 'high' : 'hd', height);
+}
+async function playbackSource(login, profile, auth) {
+  const probeHigh = profile.hevc && (!profile.cap || profile.cap > 1080);
+  const checked = probeHigh ? await liveStream(login, true, auth, profile).catch(() => null) : null;
+  const cfg = sourceSettings(profile, checked);
   const replay = await liveReplay(login, cfg, auth);
-  return replay ? { replay, primary: null, alternate: null } : selectLiveSource(login, cfg, auth);
+  if (replay) return { cfg, replay, primary: null, alternate: null };
+  return { cfg, ...await selectLiveSource(login, cfg, auth, checked) };
 }
 // Lecture directe sur le CDN de Twitch (méthode « TwitchNoSub ») : les rediffs, même réservées aux abonnés, sont servies par CloudFront à une adresse
 // déduite de l'aperçu de la vidéo (…/<dossier>/storyboards/…). Utilisé quand usher refuse (403).
@@ -1390,7 +1409,7 @@ const DISCORD_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.3
 const discordInvite = s => s.dcOn && siteLib.DISCORD_RE.test(s.dcUrl) ? s.dcUrl : '';
 const discordCard = s => discordInvite(s) ? '<a class="dc" href="' + escH(s.dcUrl) + '" target="_blank" rel="noopener noreferrer"><span class="dci">' + DISCORD_ICON + '</span><span class="dct"><b>' + escH(s.dcTitle) + '</b>' + (s.dcText ? '<small>' + escH(s.dcText) + '</small>' : '') + '</span><span class="dcg"><span>Rejoindre</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></a>' : '';
 async function configPage() { // page /config : nom, logo, couleur et textes viennent des réglages du site (dashboard)
-  const s = await siteLib.load(), pub = { name: s.name, color: s.color, title: s.title, text: s.text, ann: siteLib.annOf(s), open: s.open, needCode: !!s.code, def: s.def, adModes: cfgLib.AD_MODES, v: s.logoV, fmts: fmtLib.samples(), segWorker: segWorkerOk(), segAddon: segAddonOk() };
+  const s = await siteLib.load(), pub = { name: s.name, color: s.color, title: s.title, text: s.text, ann: siteLib.annOf(s), open: s.open, needCode: !!s.code, def: s.def, adModes: cfgLib.AD_MODES, adGroups: cfgLib.AD_GROUPS, defaultModes: cfgLib.DEFAULT_MODES, v: s.logoV, fmts: fmtLib.samples(), segWorker: segWorkerOk(), segAddon: segAddonOk() };
   const credit = s.credit ? escH(s.credit) : 'Créé par <b>Wallace</b>', legal = s.credit ? '' : '<p class="legal">' + escH(s.legal) + '</p>';
   return rawPage('config.html').replace('/*{{ANNCSS}}*/', () => rawPage('ann.css')).replace('/*{{ANNJS}}*/', () => rawPage('ann.js')).replace(/\{\{NAME\}\}/g, () => escH(s.name)).replace(/\{\{COLOR\}\}/g, () => s.color).replace('{{ACCENT}}', () => accentCss(s.color)).replace('{{CREDIT}}', () => credit).replace('{{LEGAL}}', () => legal).replace('{{DISCORD}}', () => discordCard(s)).replace(/\{\{V\}\}/g, () => String(s.logoV)).replace('{{VERSION}}', () => require('./package.json').version).replace('{{SITE}}', () => JSON.stringify(pub).replace(/</g, '\\u003c'));
 }
@@ -1398,7 +1417,7 @@ const asset = name => pageCache['a:' + name] ||= fs.readFileSync(path.join(__dir
 const alertsAccountRevision = crypto.createHash('sha256')
   .update(rawPage('alerte-compte.html')).update(rawPage('alerte-compte.js')).update(asset('alerte-compte.webp'))
   .digest('hex').slice(0, 16);
-const summary = c => [c.cap ? 'max ' + c.cap + 'p' : 'qualité max', c.fps60 ? '60 i/s' : '30 i/s', cfgLib.AD_MODES[c.adMode]?.label, c.fixed + ' fixes', c.hevc ? 'HEVC / AV1' : '', c.tok ? 'compte lié' : '', c.audio ? 'audio' : '', c.seg && c.seg !== 'auto' ? 'segments ' + c.seg : '', c.fmt && c.fmt !== fmtLib.DEFAULT ? 'affichage ' + c.fmt : ''].filter(Boolean).join(' · ');
+const summary = c => [c.cap ? 'max ' + c.cap + 'p' : 'qualité max', c.fps60 ? '60 i/s' : '30 i/s', cfgLib.AD_MODES[c.modes.hd].label, c.hevc && (!c.cap || c.cap > 1080) ? cfgLib.AD_MODES[c.modes.high].label : '', c.fixed + ' fixes', c.hevc ? 'HEVC / AV1' : '', c.tok ? 'compte lié' : '', c.audio ? 'audio' : '', c.seg && c.seg !== 'auto' ? 'segments ' + c.seg : '', c.fmt && c.fmt !== fmtLib.DEFAULT ? 'affichage ' + c.fmt : ''].filter(Boolean).join(' · ');
 const readBody = req => new Promise(r => { let b = ''; req.on('data', c => { b += c; if (b.length > 8000) req.destroy(); }); req.on('end', () => r(b)); req.on('error', () => r(b)); });
 const text = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, n);
 const hits = new Map(); // limite : 40 signalements / test par minute et par adresse
@@ -1493,8 +1512,9 @@ async function checkStream(login, c, u, dev, auth) {
     return out;
   };
   let live;
-  try { live = await liveStream(login, c.hevc, auth); } catch (e) { step('Twitch', false, e.message); return finish('erreur', 'Twitch ne répond pas : ' + e.message); }
+  try { live = await liveStream(login, c.hevc, auth, c); } catch (e) { step('Twitch', false, e.message); return finish('erreur', 'Twitch ne répond pas : ' + e.message); }
   if (live.offline) { step('Twitch', true, 'chaîne hors ligne'); return finish('hors ligne', 'La chaîne n\'est pas en direct, rien à tester.'); }
+  c = sourceSettings(c, live);
   step('Twitch', true, live.variants.length + ' qualités');
   if (auth) step('Compte Twitch', !!(live.compte && live.compte.connecte), live.compte && live.compte.connecte ? 'lié · qualité maximale accordée : ' + live.compte.resolution : 'jeton refusé ou expiré : relie ton compte');
   else if (c.hevc) step('Compte Twitch', false, 'aucun compte lié : lie ton compte sur /config pour obtenir le 1440p');
@@ -1629,7 +1649,7 @@ async function segmentsInfo() { // onglet « Vidéo » du dashboard : le Worker 
 // veille des pubs (onglet Pub du dashboard) : suit quelques chaînes comme un lecteur et alerte si le flux servi contient une pub
 const adwatch = createAdwatch({
   pick: async login => {
-    const { primary, alternate } = await selectLiveSource(login, cfgLib.playback(cfgLib.DEFAULTS, FEAT), null);
+    const { primary, alternate } = await playbackSource(login, cfgLib.playback(cfgLib.DEFAULTS, FEAT), null);
     return alternate || (primary.offline ? null : { ...primary, name: 'Flux Twitch' });
   },
   official: login => liveOnce(login, 'site', null), variantsOf, absolutize, UA,
@@ -2071,9 +2091,14 @@ async function handler(req, res) {
       }
       let vodLive = false;
       if (u && u.endsWith(VOD_MARK)) { vodLive = true; u = u.slice(0, -VOD_MARK.length); }
-      let live = null; // l'ancien format signé, sans codec, reste lisible
-      const lm = u && /#live=([a-z0-9_]{3,25})~(\d+)~(\d+)(?:~(avc|hevc|av1|vp9)?)?$/.exec(u);
-      if (lm) { live = { login: lm[1], h: Number(lm[2]), bw: Number(lm[3]), codec: lm[4], mode: cfg.liveAdMode, cfg }; u = u.slice(0, lm.index); }
+      let live = null; // accepte aussi les anciens liens signés sans groupe ou sans codec
+      const lm = u && /#live=([a-z0-9_]{3,25})~(\d+)~(\d+)(?:~(avc|hevc|av1|vp9)?(?:~(hd|high))?)?$/.exec(u);
+      if (lm) {
+        const h = Number(lm[2]), tier = lm[5] || (h > 1080 ? 'high' : 'hd');
+        cfg = cfgLib.forTier(cfg, tier);
+        live = { login: lm[1], h, bw: Number(lm[3]), codec: lm[4], mode: cfg.liveAdMode, cfg };
+        u = u.slice(0, lm.index);
+      }
       if (!u || !/^https:\/\//.test(u)) return send(res, 400, 'text/plain; charset=utf-8', 'Lien invalide');
       const r = await fetchPlaylist(u), t = r.text;
       if (!r.ok || !t.startsWith('#EXTM3U')) return send(res, r.ok ? 502 : r.status, 'text/plain; charset=utf-8', 'Flux indisponible');
@@ -2120,8 +2145,9 @@ async function handler(req, res) {
       if (!LOGIN_RE.test(login)) return send(res, 400, 'text/plain; charset=utf-8', 'Nom de chaîne invalide');
       if (alertCatalog && !alertCatalog.logins.includes(login)) return send(res, 404, 'text/plain', 'Chaîne non surveillée');
       if (F.maint) return send(res, 503, 'text/plain; charset=utf-8', 'Addon en maintenance');
+      const { cfg: selected, primary, alternate, replay } = await playbackSource(login, cfg, auth);
+      cfg = selected;
       const sm = segMode(req, cfg), tagLive = cfg.relay && process.env.MIDAD !== '0' ? login : undefined;
-      const { primary, alternate, replay } = await playbackSource(login, cfg, auth);
       store.incr('play'); store.top(login); store.user(pseudo, { ch: login, dev: cfg.device }); store.incr('seg_' + sm); store.incr('d:' + store.day() + ':seg_' + sm);
       if (replay) store.incr('vodlive');
       store.log({ k: 'play', u: pseudo || undefined, ch: login, seg: sm, lecteur: String(req.headers['user-agent'] || '').slice(0, 40) || undefined, relais: replay ? 'rediffusion sans pub' : alternate?.name || 'officiel', ms: Date.now() - t0, appareil: cfg.device || undefined, dev });
@@ -2130,7 +2156,7 @@ async function handler(req, res) {
       const master = cfgLib.filterMaster(raw, cfg, true);
       if (!variantsOf(master).some(v => !v.audio)) return send(res, 502, 'text/plain; charset=utf-8', 'Aucune qualité compatible avec ce profil');
       const rewritten = replay ? pcMaster(markVodMaster(master), originOf(req), base, 'direct')
-        : pcOn(cfg) || sm !== 'direct' || tagLive ? pcMaster(master, originOf(req), base, sm, tagLive) : master;
+        : pcOn(cfg) || sm !== 'direct' || tagLive ? pcMaster(master, originOf(req), base, sm, tagLive, cfg.tier) : master;
       const source = replay ? 'vod' : alternate?.name;
       return send(res, 200, 'application/vnd.apple.mpegurl', oneAudio(rewritten, req), { 'Cache-Control': 'no-store', ...(source && { 'X-Relais': source }) });
     }
@@ -2319,7 +2345,8 @@ async function handler(req, res) {
       const login = strip(seg[2]).replace(/^twitch:/, '').toLowerCase();
       if (!LOGIN_RE.test(login)) return json(res, { streams: [] });
       if (F.maint) return maint();
-      const [{ primary: s, alternate: b, replay }, info] = await Promise.all([playbackSource(login, cfg, auth), Promise.race([channelInfo(login), new Promise(r => setTimeout(() => r(null), 1500))])]);
+      const [{ cfg: selected, primary: s, alternate: b, replay }, info] = await Promise.all([playbackSource(login, cfg, auth), Promise.race([channelInfo(login), new Promise(r => setTimeout(() => r(null), 1500))])]);
+      cfg = selected;
       store.incr('stream'); store.incr('d:' + store.day() + ':stream'); store.user(pseudo, { ch: login, dev: cfg.device });
       const who = { u: pseudo || undefined, appareil: cfg.device || undefined, dev };
       if (s?.offline) { store.incr('stream_offline'); store.log({ k: 'stream', ...who, ch: login, etat: 'hors ligne', ms: Date.now() - t0 }); return json(res, { streams: [] }); }
@@ -2334,7 +2361,7 @@ async function handler(req, res) {
       const fixedUrl = v => {
         const origin = originOf(req);
         if (replay) return pcUrl(origin, base, v.url + VOD_MARK, 'direct');
-        if (cfg.relay && process.env.MIDAD !== '0') return liveMediaUrl(origin, base, v.url, login, v);
+        if (cfg.relay && process.env.MIDAD !== '0') return liveMediaUrl(origin, base, v.url, login, v, cfg.tier);
         return pcOn(cfg) || sm0 !== 'direct' ? pcUrl(origin, base, v.url, sm0) : v.url;
       };
       try {

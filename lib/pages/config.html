@@ -187,11 +187,18 @@ const $=s=>document.querySelector(s),wait=ms=>new Promise(r=>setTimeout(r,ms));
 const CAPS=[[0,'Maximum'],[2160,'4K (2160p)'],[1440,'1440p'],[1080,'1080p'],[720,'720p'],[480,'480p'],[360,'360p']];
 const STEPS=['Profil','Qualité','Compte','Affichage','Options','Terminer'];
 const EYE='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
-const st={pseudo:'',device:'',cap:0,fps60:true,adMode:'shadow',relay:true,hevc:false,tok:'',acct:'',fixed:3,audio:false,pc:false,seg:'auto',akey:'',fmt:'classique'};
+const st={pseudo:'',device:'',cap:0,fps60:true,modes:{...SITE.defaultModes},hevc:false,tok:'',acct:'',fixed:3,audio:false,pc:false,seg:'auto',akey:'',fmt:'classique'};
 let akOk=false,akT=0;
 const MODEBADGE={shadow:'1080p max',swap:'1440p / 4K',vod:'1440p max · ≈ 30 s',proxy:'1080p max',direct:'Qualité native'};
-const modeOf=c=>typeof c.adMode==='string'&&Object.hasOwn(SITE.adModes,c.adMode)?c.adMode:c.vod?'vod':c.relay===false?'direct':c.hevc?'swap':'shadow';
-const readCfg=(c,pseudo)=>Object.assign(st,c,{pseudo,adMode:modeOf(c),relay:c.relay!==false});
+function readCfg(c,pseudo){
+ const former=typeof c.adMode==='string'&&Object.hasOwn(SITE.adModes,c.adMode)?c.adMode:c.vod?'vod':c.relay===false?'direct':'';
+ const oldVodDirect=!c.modes&&former==='vod'&&c.relay===false;
+ const modes={};
+ for(const [tier,allowed] of Object.entries(SITE.adGroups)){
+  modes[tier]=allowed.includes(c.modes?.[tier])?c.modes[tier]:tier==='hd'&&oldVodDirect?'direct':allowed.includes(former)?former:SITE.defaultModes[tier];
+ }
+ Object.assign(st,c,{pseudo,modes,vodFallback:oldVodDirect||c.vodFallback==='direct'?'direct':undefined});
+}
 readCfg(SITE.def,'');
 let code='',step=0,id='',fresh=false,persistent=true,result=null,busy=false,legacy=false,nopw=true,curPw='',curSess='',newPw='',newPw2='',locked=false,welcome=false,swapping=false,known=null;
 const clean=p=>String(p||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9_]/g,'').slice(0,20);
@@ -199,10 +206,12 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const b64=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const unb64=s=>JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/')))));
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),2600)};
-const usesRelays=()=>st.adMode!=='direct'&&(st.adMode!=='vod'||st.relay);
-const opts=()=>({cap:st.cap,fps60:st.fps60,adMode:st.adMode,relay:usesRelays(),hevc:st.hevc,tok:st.tok,fixed:st.fixed,audio:st.audio,pc:st.pc,seg:st.pc?st.seg:'auto',akey:st.pc&&st.seg==='addon'?st.akey:'',fmt:st.fmt,device:st.device});
-const effectiveCap=()=>{const cap=SITE.adModes[st.adMode].cap;return st.cap&&cap?Math.min(st.cap,cap):st.cap||cap};
-const modePicker=()=>'<fieldset class="ad-modes"><legend class="lab">Bloqueur de pub &amp; proxys</legend><div class="ad-mode-list">'+Object.entries(SITE.adModes).map(([id,m])=>'<label class="ad-mode"><input type="radio" name="adMode" value="'+id+'"'+(st.adMode===id?' checked':'')+'><span><b>'+esc(m.label)+'</b><span class="hint">'+esc(m.detail)+'</span></span><small>'+esc(MODEBADGE[id])+'</small></label>').join('')+'</div><span class="hint">Pour le 1440p ou le 4K, choisis Swap / VAFT et active HEVC / AV1 à l’étape Compte.</span></fieldset>';
+const allowsHigh=()=>!st.cap||st.cap>1080;
+const modeLabel=tier=>SITE.adModes[st.modes[tier]].label;
+const usesRelays=()=>st.modes.hd!=='direct'||(allowsHigh()&&st.hevc&&st.modes.high!=='direct'&&st.vodFallback!=='direct');
+const opts=()=>({cap:st.cap,fps60:st.fps60,modes:{...st.modes},vodFallback:st.vodFallback,hevc:st.hevc,tok:st.tok,fixed:st.fixed,audio:st.audio,pc:st.pc,seg:st.pc?st.seg:'auto',akey:st.pc&&st.seg==='addon'?st.akey:'',fmt:st.fmt,device:st.device});
+const modeGroup=(tier,title)=>'<fieldset class="ad-modes"><legend class="lab">'+title+'</legend><div class="ad-mode-list">'+SITE.adGroups[tier].map(id=>{const m=SITE.adModes[id];const badge=tier==='hd'?'1080p max':MODEBADGE[id];return '<label class="ad-mode"><input type="radio" name="mode-'+tier+'" data-ad-tier="'+tier+'" value="'+id+'"'+(st.modes[tier]===id?' checked':'')+'><span><b>'+esc(m.label)+'</b><span class="hint">'+esc(m.detail)+'</span></span><small>'+esc(badge)+'</small></label>'}).join('')+'</div></fieldset>';
+const modePicker=()=>modeGroup('hd','Lives jusqu’à 1080p')+(allowsHigh()?modeGroup('high','Lives en 1440p / 4K')+'<span class="hint">TwitchIO choisit le groupe selon les qualités disponibles et ton plafond. Active HEVC / AV1 à l’étape Compte pour accéder aux hautes qualités.</span>':'');
 const api=(u,b)=>fetch(u,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{}).then(r=>r.json());
 const SEGOPT=()=>[['auto','Automatique (recommandé)'],['direct','Direct : mon appareil télécharge chez Twitch']].concat(SITE.segWorker?[['worker','Serveur externe (Cloudflare)']]:[]).concat(SITE.segAddon?[['addon','Via le serveur de l\'addon']]:[]);
 const SEGDESC={auto:'L\'addon choisit : téléchargement direct par ton appareil, et un intermédiaire seulement pour les lecteurs qui en ont besoin.',direct:'Ton appareil télécharge la vidéo directement chez Twitch : aucune charge pour l\'addon. Si la lecture se coupe au bout de quelques secondes, essaie une autre option.',worker:'Un serveur externe (Cloudflare) télécharge la vidéo à la place de l\'addon et te la renvoie avec sa taille. Utile pour les lecteurs mpv/ffmpeg (Stremio PC, Nuvio).',addon:'Le serveur de l\'addon télécharge la vidéo et te la renvoie. Ça consomme sa bande passante : il faut une clé d\'accès, à demander à l\'administrateur.'};
@@ -253,7 +262,7 @@ function body(){
   +'<div class=\"row\" id=\"segRow\"'+(st.pc?'':' style=\"display:none\"')+'><label class=\"lab\" for=\"seg\">Téléchargement de la vidéo</label><select id=\"seg\">'+SEGOPT().map(([v,l])=>'<option value=\"'+v+'\"'+(st.seg===v?' selected':'')+'>'+l+'</option>').join('')+'</select><span class=\"hint\" id=\"segDesc\"></span></div>'
   +'<div class=\"row\" id=\"akRow\"'+(st.pc&&st.seg==='addon'?'':' style=\"display:none\"')+'><label class=\"lab\" for=\"akey\">Clé d\'accès au serveur</label><input type=\"text\" id=\"akey\" maxlength=\"32\" placeholder=\"XXXX-XXXX-XXXX\" autocomplete=\"off\" spellcheck=\"false\" value=\"'+esc(st.akey)+'\" style=\"text-transform:uppercase;letter-spacing:.06em\"><span class=\"err\" id=\"e-akey\">Entre une clé d\'accès valide pour utiliser le serveur de l\'addon.</span><span class=\"hint\" id=\"akMsg\">Donnée par l\'administrateur de l\'addon.</span></div>'
   +'</div>';
- if(step===5&&!result){const L=[['Pseudo',st.pseudo||'—'],['Appareil',st.device||'—'],['Qualité max',effectiveCap()?effectiveCap()+'p':'Maximum'],['60 images/s',st.fps60?'Oui':'Non'],['Compte Twitch',st.tok?(st.acct||'Lié'):'Non'],['HEVC / AV1',st.hevc&&!['shadow','proxy'].includes(st.adMode)?'Oui':'Non'],['Anti-pub',SITE.adModes[st.adMode].label],['Mode ordinateur',st.pc?'Oui':'Non'],['Téléchargement vidéo',(SEGOPT().find(x=>x[0]===(st.pc?st.seg:'auto'))||['','Automatique'])[1]],['Affichage des sources',(SITE.fmts.find(x=>x.id===st.fmt)||{}).label||'Classique'],['Mot de passe',newPw?'Défini':(edit?'Inchangé':'—')]];
+ if(step===5&&!result){const L=[['Pseudo',st.pseudo||'—'],['Appareil',st.device||'—'],['Qualité max',st.cap?st.cap+'p':'Maximum'],['60 images/s',st.fps60?'Oui':'Non'],['Compte Twitch',st.tok?(st.acct||'Lié'):'Non'],['HEVC / AV1',st.hevc?'Oui':'Non'],['Anti-pub jusqu’à 1080p',modeLabel('hd')],...(allowsHigh()?[['Anti-pub 1440p / 4K',modeLabel('high')]]:[]),['Mode ordinateur',st.pc?'Oui':'Non'],['Téléchargement vidéo',(SEGOPT().find(x=>x[0]===(st.pc?st.seg:'auto'))||['','Automatique'])[1]],['Affichage des sources',(SITE.fmts.find(x=>x.id===st.fmt)||{}).label||'Classique'],['Mot de passe',newPw?'Défini':(edit?'Inchangé':'—')]];
   h='<h1>'+(edit?'Tout est bon ?':'Dernière étape')+'</h1><p class="sub">Vérifie ton récapitulatif. Tu peux cliquer sur une étape en haut pour corriger quelque chose.</p><div class="sum">'+L.map((r,i)=>'<div style="animation-delay:'+(i*.04)+'s"><span>'+r[0]+'</span><b>'+esc(r[1])+'</b></div>').join('')+'</div>'
   +(edit?'<div class="why" style="margin-top:16px"><b>Enregistrer</b> met à jour ton addon <b>sans réinstallation</b> : relance simplement la chaîne dans Stremio.</div>':'<div class="why" style="margin-top:16px"><b>Ensuite ?</b> Tu obtiens un <b>lien à installer dans Stremio</b> (une seule fois) et un <b>identifiant</b> pour revenir modifier ton profil.</div>'+(persistent?'':'<div class="note w" style="margin-top:12px">Base de données non configurée : tu auras un lien classique, sans mot de passe, à réinstaller après chaque changement.</div>'))
   ;}
@@ -365,7 +374,7 @@ async function runVerify(){
  try{const r=await fetch(link,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);man=await r.json();vset('srv','ok',(man.name||'Addon')+' v'+(man.version||'?')+' répond ('+Math.round(performance.now()-t0)+' ms).')}catch(e){vset('srv','ko','Le serveur ne répond pas ('+e.message+').')}
  await nap();if(!alive())return;
  vset('cfg','run','Lecture du profil…');await nap();
- if(man&&Array.isArray(man.catalogs)){vset('cfg','ok','Profil « '+(st.pseudo||'?')+' » · qualité '+(effectiveCap()?effectiveCap()+'p max':'maximum')+' · '+SITE.adModes[st.adMode].label+(st.pc?' · mode ordinateur':'')+'.')}else vset('cfg','ko','Manifeste illisible.');
+ if(man&&Array.isArray(man.catalogs)){vset('cfg','ok','Profil « '+(st.pseudo||'?')+' » · qualité '+(st.cap?st.cap+'p max':'maximum')+(st.pc?' · mode ordinateur':'')+'.')}else vset('cfg','ko','Manifeste illisible.');
  if(!alive())return;
  vset('tw','run','Interrogation de Twitch…');
  try{const r=await fetch(link.replace(/manifest\.json$/,'check'),{cache:'no-store'});chk=await r.json()}catch(e){chk=null}
@@ -429,7 +438,7 @@ function bind(){
  $('#vback')&&($('#vback').onclick=()=>go(5,true));$('#vretry')&&($('#vretry').onclick=()=>runVerify());$('#vnext')&&($('#vnext').onclick=async()=>{verify.ok=true;await show(body(),1)});
  $('#back')&&($('#back').onclick=()=>go(step-1));$('#next')&&($('#next').onclick=()=>go(step+1));$('#go')&&($('#go').onclick=save);
  $$('[data-t]',el=>{const t=()=>setSw(el.dataset.t,!st[el.dataset.t]);el.onclick=t;el.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();t()}}});
- $$('input[name="adMode"]',el=>{el.onchange=()=>{if(el.checked){st.adMode=el.value;st.relay=el.value!=='direct'}}});
+ $$('[data-ad-tier]',el=>{el.onchange=()=>{if(el.checked){st.modes[el.dataset.adTier]=el.value;if(el.dataset.adTier==='high')st.vodFallback=undefined}}});
  $$('[data-eye]',b=>b.onclick=()=>{const i=$('#'+b.dataset.eye);i.type=i.type==='password'?'text':'password'});
  const unbad=e=>{e.target.classList.remove('bad');const er=$('#e-'+e.target.id);er&&er.classList.remove('show')};
  $$('input',i=>i.addEventListener('input',unbad));
