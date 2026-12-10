@@ -75,6 +75,21 @@ function page(SS, escH) {
   return html.replace(/\{\{NAME\}\}/g, () => escH(SS.name)).replace('/*{{LOGOS}}*/', () => pages.gameLogos());
 }
 
+// Page de connexion : celle des alertes (mêmes comptes), avec l'image et les textes Esport.
+const LOGIN_TEXTS = [
+  ['/alerte-compte.webp', '/esport-compte.webp'],
+  // Téléphone : bandeau plus haut pour que le titre ne recouvre pas le mot « ESPORT » de l'écran.
+  ['</style>', '@media(max-width:760px) { .scene { min-height:262px; } }\n@media(max-width:360px) { .scene { min-height:215px; } }\n</style>'],
+  ['<title>Connexion · {{NAME}}</title>', '<title>Connexion Esport · {{NAME}}</title>'],
+  ['<h2>Tes chaînes, partout.</h2><p>Retrouve ta liste sur tes appareils et reçois les alertes de live sur Telegram.</p>',
+    '<h2>Tes équipes, en direct.</h2><p>Choisis tes tournois et tes casteurs, puis retrouve chaque match dans Stremio.</p>'],
+  ['aria-label="Compte Alertes"', 'aria-label="Compte Esport"'],
+  ['Connecte-toi à ton compte Alertes.', 'Un seul compte pour Esport et les alertes.'],
+  ['/alerte/connexion', '/Esport/connexion'],
+  ['href="/alerte">Accéder à mes alertes', 'href="/Esport">Accéder à Esport'],
+];
+const loginPage = source => LOGIN_TEXTS.reduce((out, [from, to]) => out.replaceAll(from, () => to), source);
+
 function games(S) {
   const { GAMES } = require('./addon');
   return GAME_IDS.map(id => ({
@@ -293,4 +308,4 @@ async function route(seg, ctx) {
   }
 }
 
-module.exports = { page, state, teams, link, unlink, save, byKey, manifest, route, normalizeChoice };
+module.exports = { page, loginPage, state, teams, link, unlink, save, byKey, manifest, route, normalizeChoice };

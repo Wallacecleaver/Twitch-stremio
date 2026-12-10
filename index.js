@@ -1547,7 +1547,7 @@ async function configPage() { // page /config : nom, logo, couleur et textes vie
 }
 const asset = name => pageCache['a:' + name] ||= fs.readFileSync(path.join(__dirname, 'lib', 'assets', name));
 const alertsAccountRevision = crypto.createHash('sha256')
-  .update(rawPage('alerte-compte.html')).update(rawPage('alerte-compte.js')).update(asset('alerte-compte.webp'))
+  .update(rawPage('alerte-compte.html')).update(rawPage('alerte-compte.js')).update(asset('alerte-compte.webp')).update(asset('esport-compte.webp'))
   .digest('hex').slice(0, 16);
 const summary = c => [c.cap ? 'max ' + c.cap + 'p' : 'qualité max', c.fps60 ? '60 i/s' : '30 i/s', cfgLib.AD_MODES[c.modes.hd].label, c.hevc && (!c.cap || c.cap > 1080) ? cfgLib.AD_MODES[c.modes.high].label : '', c.fixed + ' fixes', c.hevc ? 'HEVC / AV1' : '', c.tok ? 'compte lié' : '', c.audio ? 'audio' : '', c.seg && c.seg !== 'auto' ? 'segments ' + c.seg : '', c.fmt && c.fmt !== fmtLib.DEFAULT ? 'affichage ' + c.fmt : ''].filter(Boolean).join(' · ');
 const readBody = (req, max = 8000) => new Promise(r => { let b = ''; req.on('data', c => { b += c; if (b.length > max) req.destroy(); }); req.on('end', () => r(b)); req.on('error', () => r(b)); });
@@ -2119,14 +2119,16 @@ async function handler(req, res) {
       const html = rawPage('alerte.html').replace(/\{\{(NAME|TITLE|INTRO|COLOR|REVISION)\}\}/g, (_, key) => escH(fields[key]));
       return send(res, 200, 'text/html; charset=utf-8', html, { 'Cache-Control': 'no-store', 'Content-Security-Policy': CONFIG_CSP });
     }
-    if (!base && seg.length === 2 && seg[0] === 'alerte' && seg[1] === 'connexion') {
+    const esportLogin = !base && seg.length === 2 && seg[0].toLowerCase() === 'esport' && seg[1] === 'connexion';
+    if (esportLogin || (!base && seg.length === 2 && seg[0] === 'alerte' && seg[1] === 'connexion')) {
       const fields = { NAME: escH(SS.name), REVISION: alertsAccountRevision };
       const invite = discordInvite(SS);
       fields.DISCORD_LINK = invite ? '<a class="back" href="' + escH(invite) + '" target="_blank" rel="noopener noreferrer">Discord ↗</a>' : '';
-      const html = rawPage('alerte-compte.html').replace(/\{\{(NAME|REVISION|DISCORD_LINK)\}\}/g, (_, key) => fields[key]);
+      const source = esportLogin ? esportWeb.loginPage(rawPage('alerte-compte.html')) : rawPage('alerte-compte.html');
+      const html = source.replace(/\{\{(NAME|REVISION|DISCORD_LINK)\}\}/g, (_, key) => fields[key]);
       return send(res, 200, 'text/html; charset=utf-8', html, { 'Cache-Control': 'no-store', 'Content-Security-Policy': CONFIG_CSP });
     }
-    if (!base && seg.length === 1 && seg[0] === 'alerte-compte.webp') {
+    if (!base && seg.length === 1 && ['alerte-compte.webp', 'esport-compte.webp'].includes(seg[0])) {
       return send(res, 200, 'image/webp', asset(seg[0]), { 'Cache-Control': 'public, max-age=86400' });
     }
     if (!base && seg.length === 1 && ['alerte.js', 'alerte-sw.js', 'alerte-compte.js'].includes(seg[0])) {
