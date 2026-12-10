@@ -242,10 +242,14 @@ function channelsFor(m, S, cfg) {
   const configured = siteLib.channelsAll(S).filter(c => (c.game || 'val') === game);
   const blocked = new Set(configured.filter(c => c.off).map(c => c.login));
   const by = new Map(configured.filter(c => !c.off).map(c => [c.login, { ...c }]));
-  const tc = siteLib.teamChannelsOf(S);
-  for (const t of M.teamsOf(m)) for (const c of tc[up(t.code)] || []) {
-    const cur = by.get(c.login) || { login: c.login, label: c.label, lang: c.lang, role: 'Co-stream' };
-    cur.team = up(t.code); cur.label = c.label || cur.label; by.set(c.login, cur);
+  for (const t of M.teamsOf(m)) {
+    // Équipe suivie sur la page /Esport : les casteurs cochés (ou ceux d'office) sont retenus même si leur titre ne cite pas le match.
+    const followed = cfg?.follow?.[m.comp]?.find(f => M.hasTeam({ teams: [t] }, [f.name, f.code]));
+    const picked = followed && cfg.casters?.[followed.key];
+    for (const c of picked || siteLib.teamCasters(S, game, t.code)) {
+      const cur = by.get(c.login) || { login: c.login, label: c.label, lang: c.lang, role: 'Co-stream' };
+      cur.team = up(t.code); cur.label = c.label || cur.label; cur.chosen = cur.chosen || !!followed; by.set(c.login, cur);
+    }
   }
   for (const login of m.channels || []) {
     const channel = by.get(login) || { login, label: login, lang: 'EN', role: 'Co-stream', game: 'fn' };
@@ -272,11 +276,11 @@ async function liveSources(m, cfg, S, playbackUrl, onlyMatch) {
     tw.liveStatus(known, AbortSignal.timeout(4500)).catch(() => ({})),
     S.feat.discover ? disc.discover(m, about, known.concat(disabled)).catch(() => []) : [],
   ]);
-  const live = chans.filter(c => st[c.login]?.live && G.re.test(st[c.login].game || '') && about(st[c.login].title, { official: c.role === 'Officiel', eventChannel: c.eventChannel }))
-    .map(c => ({ ...c, ...st[c.login], label: c.label, lang: c.lang, role: c.role, team: c.team, trusted: c.trusted, player: c.player, fav: !!c.player || favoriteCodes.has(c.team) }))
+  const live = chans.filter(c => st[c.login]?.live && G.re.test(st[c.login].game || '') && about(st[c.login].title, { official: c.role === 'Officiel', eventChannel: c.eventChannel || c.chosen }))
+    .map(c => ({ ...c, ...st[c.login], label: c.label, lang: c.lang, role: c.role, team: c.team, trusted: c.trusted, player: c.player, chosen: c.chosen, fav: !!c.player || !!c.chosen || favoriteCodes.has(c.team) }))
     .concat(found.map(f => ({ login: f.login, label: f.name, lang: String(f.lang || '').split(/[-_]/)[0], role: 'Trouvé', found: f.found, viewers: f.viewers, game: f.game, title: f.title, team: '', fav: false })));
   const score = c => (c.fav ? 0 : 4) + (c.lang === lang ? 0 : 2) + (c.team ? 0 : 1);
-  const list = live.filter(c => cfg.lang === 'all' || c.lang === cfg.lang || c.role === 'Officiel' || c.team || c.found || c.trusted || c.player).sort((a, b) => score(a) - score(b) || (a.role === 'Officiel' ? 0 : 1) - (b.role === 'Officiel' ? 0 : 1) || b.viewers - a.viewers);
+  const list = live.filter(c => cfg.lang === 'all' || c.lang === cfg.lang || c.role === 'Officiel' || c.team || c.found || c.trusted || c.player || c.chosen).sort((a, b) => score(a) - score(b) || (a.role === 'Officiel' ? 0 : 1) - (b.role === 'Officiel' ? 0 : 1) || b.viewers - a.viewers);
   return list.filter(c => tw.LOGIN_RE.test(c.login)).map(c => ({
     name: '🔴 LIVE\n' + c.label,
     title: [(FLAG[c.lang] || c.lang || '🌐') + ' ' + (c.team ? 'Co-stream ' + c.team : c.found ? 'Co-stream ' + (c.found === 'liquipedia' ? '📚 Liquipedia' : '🔎 titre') : c.role), '👁 ' + M.fmtN(c.viewers) + (c.game ? ' · 🎮 ' + c.game.slice(0, 14) : ''), c.fav ? (c.player ? '⭐ ' + (c.struct || 'Ta structure') : '⭐ Ton équipe') : ''].filter(Boolean).join('\n'),
@@ -342,4 +346,4 @@ async function streams(id, S, cfg, { playbackUrl, replayUrl }) {
   return out;
 }
 
-module.exports = { reset, load, byRaw, catalogs, catalog, meta, streams, posterOn, eventByKey, COMPS };
+module.exports = { reset, load, byRaw, catalogs, catalog, meta, matchMeta, streams, posterOn, eventByKey, COMPS, GAMES };

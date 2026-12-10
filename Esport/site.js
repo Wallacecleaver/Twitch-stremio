@@ -82,6 +82,13 @@ const channelsAll = S => {
 };
 const teamChannelsOf = S => (S && S.teamChannels) || DEF.teamChannels;
 
+// Casteurs proposés d'office pour une équipe : ceux du dashboard (tous jeux), puis ceux connus pour ce jeu.
+function teamCasters(S, game, code) {
+  const k = String(code || '').toUpperCase();
+  const list = [...(teamChannelsOf(S)[k] || []), ...(CHANNELS.TEAM[game]?.[k] || [])];
+  return [...new Map(list.map(c => [c.login, c])).values()];
+}
+
 const KEY = 'esport:settings';
 const defaults = clean();
 let cachedRaw, cachedSettings = defaults;
@@ -122,4 +129,4 @@ async function save(patch) {
   return load();
 }
 
-module.exports = { load, save, channelsAll, teamChannelsOf };
+module.exports = { load, save, channelsAll, teamChannelsOf, teamCasters };

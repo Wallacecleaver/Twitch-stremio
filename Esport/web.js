@@ -1,0 +1,296 @@
+'use strict';
+// Page /Esport : chaque compte choisit ses jeux, tournois, équipes et casteurs, puis installe un manifest Esport personnel.
+// Les lives et rediffusions passent par le profil TwitchIO lié (qualité, anti-pub, compte Twitch).
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomBytes } = require('node:crypto');
+const store = require('../lib/store');
+const site = require('./site');
+const prefs = require('./prefs');
+const M = require('./model');
+const tw = require('./twitch');
+const pages = require('./pages');
+
+const KEY_RE = /^[A-Za-z0-9_-]{32}$/;
+const LOGIN_RE = /^[a-z0-9_]{3,25}$/;
+const COMP_GAME = Object.fromEntries(prefs.COMPS.map(c => [c.id, c.game || 'val']));
+const GAME_IDS = ['lol', 'val', 'rl', 'fn'];
+const PAGE_SIZE = 30;
+const NO_STORE = { 'Cache-Control': 'no-store' };
+
+// ---------- stockage ----------
+const accountKey = id => 'esportw:a:' + id;
+const linkKey = key => 'esportw:k:' + key;
+function read(accountId) {
+  try { return JSON.parse(store.peek(accountKey(accountId))) || {}; } catch { return {}; }
+}
+const write = (accountId, record) => store.setKey(accountKey(accountId), JSON.stringify(record));
+
+const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u001f<>"]/g, '').trim().slice(0, n);
+const teamKey = (game, team) => game + ':' + (team.code && team.code !== 'TBD' ? team.code : M.norm(team.name)).toUpperCase();
+const caster = c => {
+  const login = clean(c?.login, 25).toLowerCase().replace(/^@/, '');
+  return LOGIN_RE.test(login) ? { login, label: clean(c.label, 30) || login, lang: c.lang === 'EN' ? 'EN' : 'FR' } : null;
+};
+
+// { follow: { <compétition>: [{ name, code, key }] }, casters: { <jeu:CODE>: [{ login, label, lang }] }, score }
+function normalizeChoice(input) {
+  const follow = {}, casters = {};
+  for (const id of prefs.COMP_IDS) {
+    const list = input?.follow?.[id];
+    if (!Array.isArray(list)) continue;
+    const teams = new Map();
+    for (const t of list.slice(0, 12)) {
+      const team = { name: clean(t?.name, 40), code: clean(t?.code, 10) };
+      if (!team.name) continue;
+      team.key = teamKey(COMP_GAME[id], team);
+      teams.set(team.key, team);
+      const picked = input.casters?.[team.key];
+      if (Array.isArray(picked)) casters[team.key] = picked.slice(0, 10).map(caster).filter(Boolean);
+    }
+    follow[id] = [...teams.values()];
+  }
+  return { follow, casters, score: input?.score === true };
+}
+
+// Réglages au format attendu par le moteur Esport.
+function cfgOf(S, choice = {}) {
+  const follow = choice.follow || {};
+  const comps = S.comps.filter(id => follow[id]);
+  return {
+    enabled: S.enabled && comps.length > 0, comps, follow, casters: choice.casters || {}, lang: 'all', score: choice.score === true,
+    teams: [...new Set(comps.flatMap(id => follow[id].flatMap(t => [t.name, t.code])).filter(Boolean))],
+  };
+}
+// Fortnite n'a pas de « A contre B » : suivre une structure revient à suivre les sessions de la compétition.
+const isMine = (m, cfg) => {
+  const teams = cfg.follow[m.comp] || [];
+  return m.solo ? teams.length > 0 : M.hasTeam(m, teams.flatMap(t => [t.name, t.code]).filter(Boolean));
+};
+
+// ---------- page et API ----------
+let html;
+function page(SS, escH) {
+  html ||= fs.readFileSync(path.join(__dirname, 'pages', 'web.html'), 'utf8');
+  return html.replace(/\{\{NAME\}\}/g, () => escH(SS.name)).replace('/*{{LOGOS}}*/', () => pages.gameLogos());
+}
+
+function games(S) {
+  const { GAMES } = require('./addon');
+  return GAME_IDS.map(id => ({
+    id, name: GAMES[id].name,
+    comps: prefs.COMPS.filter(c => (c.game || 'val') === id).map(c => ({
+      id: c.id, name: S.compMeta[c.id]?.name || c.name, desc: S.compMeta[c.id]?.desc || c.desc, logo: S.compMeta[c.id]?.logo || '',
+      available: S.enabled && S.comps.includes(c.id),
+    })),
+  }));
+}
+
+async function state(account, pseudoOf) {
+  const S = site.load(), record = read(account.id);
+  const pseudo = record.profileId ? await pseudoOf(record.profileId) : '';
+  return {
+    ok: true, account: account.name, enabled: S.enabled, games: games(S), choice: record.choice || { follow: {}, casters: {}, score: false },
+    linked: pseudo ? { pseudo } : null, manifest: pseudo && record.choice ? '/e/' + record.key + '/manifest.json' : '',
+  };
+}
+
+// Équipes d'une compétition : celles des éditions en cours ou à venir, sinon de la dernière édition connue.
+async function teams(comp) {
+  const S = site.load();
+  if (!S.enabled || !S.comps.includes(comp)) return { error: 'Cette compétition n’est pas activée sur le serveur.' };
+  const game = COMP_GAME[comp];
+  const channels = site.channelsAll(S).filter(c => (c.game || 'val') === game && !c.off);
+  const suggestions = channels.filter(c => c.role !== 'Officiel').map(c => ({ login: c.login, label: c.label, lang: c.lang }));
+  const official = channels.filter(c => c.role === 'Officiel').map(c => ({ login: c.login, label: c.label, lang: c.lang }));
+  if (game === 'fn') {
+    const list = S.fortnite.structures.map(x => ({ name: x.name, code: '', logo: x.logo, casters: x.channels || [] }));
+    return { ok: true, teams: list.map(t => ({ ...t, key: teamKey(game, t) })), editions: [], suggestions, official };
+  }
+  const data = await require('./addon').load(S, { comps: [comp] });
+  const events = M.eventsOf(data.matches, comp);
+  const named = list => list.flatMap(e => e.matches.flatMap(m => m.teams)).filter(t => t?.name && t.code !== 'TBD' && !/^(tbd|à déterminer)$/i.test(t.name));
+  let used = events.filter(e => e.matches.some(m => m.state === 'live' || m.state === 'upcoming'));
+  if (!named(used).length) {
+    const last = events.filter(e => named([e]).length).sort((a, b) => b.focus - a.focus)[0];
+    used = last ? [last] : [];
+  }
+  const found = new Map();
+  for (const t of named(used)) {
+    const key = teamKey(game, t);
+    if (!found.has(key)) found.set(key, { key, name: t.name, code: t.code || '', logo: t.logo || '', casters: site.teamCasters(S, game, t.code).map(caster).filter(Boolean) });
+    else if (!found.get(key).logo && t.logo) found.get(key).logo = t.logo;
+  }
+  return {
+    ok: true, teams: [...found.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr')), editions: used.map(e => e.event.name).slice(0, 4),
+    suggestions, official, error: data.errors.length && !data.matches.length ? 'Le calendrier de ce jeu ne répond pas pour le moment.' : '',
+  };
+}
+
+async function link(accountId, profileId, pseudo) {
+  const record = read(accountId);
+  if (record.profileId !== profileId || !KEY_RE.test(record.key || '')) {
+    if (record.key) await store.delKey(linkKey(record.key));
+    record.key = randomBytes(24).toString('base64url');
+  }
+  record.profileId = profileId;
+  await store.setKey(linkKey(record.key), accountId);
+  await write(accountId, record);
+  return { ok: true, linked: { pseudo }, manifest: record.choice ? '/e/' + record.key + '/manifest.json' : '' };
+}
+
+async function unlink(accountId) {
+  const { key, choice } = read(accountId);
+  if (key) await store.delKey(linkKey(key));
+  await write(accountId, { choice });
+  return { ok: true, linked: null, manifest: '' };
+}
+
+async function save(accountId, input) {
+  const record = read(accountId);
+  if (!record.profileId) return { error: 'Lie d’abord ton profil Stremio dans les paramètres.', needLink: true };
+  const choice = normalizeChoice(input);
+  if (!Object.keys(choice.follow).length) return { error: 'Suis au moins un tournoi.' };
+  record.choice = choice;
+  await write(accountId, record);
+  return { ok: true, manifest: '/e/' + record.key + '/manifest.json' };
+}
+
+function byKey(key, active) {
+  if (!KEY_RE.test(key || '')) return null;
+  const accountId = store.peek(linkKey(key));
+  if (!accountId || !active(accountId)) return null;
+  const record = read(accountId);
+  return record.key === key && record.profileId ? record : null;
+}
+
+// ---------- addon Stremio ----------
+function manifest(record, { site: SS, origin, version, pseudo }) {
+  const S = site.load(), cfg = cfgOf(S, record.choice);
+  const { GAMES } = require('./addon');
+  const names = [...new Set(cfg.comps.map(id => GAMES[COMP_GAME[id]].name))];
+  const genre = names.length > 1 ? [{ name: 'genre', isRequired: false, options: names }] : [];
+  const skip = { name: 'skip', isRequired: false };
+  const cat = (id, name, extra) => ({ type: 'movie', id, name, extra });
+  // Les quatre catalogues sont toujours déclarés : changer d'équipe sur /Esport ne demande pas de réinstaller.
+  const catalogs = [cat('esw-official', '📡 Esport · Direct officiel', genre), cat('esw-team', '⭐ Esport · Mes équipes', [...genre, skip])];
+  if (S.feat.replays) catalogs.push(cat('esw-replays', '📼 Esport · Rediffusions', [...genre, skip]), cat('esw-myreplays', '⭐ Esport · Rediffs de mes équipes', [...genre, skip]));
+  return {
+    id: 'community.twitch.esport.web', version, name: SS.name + ' · Esport · ' + pseudo,
+    description: 'Tes tournois, tes équipes et leurs casteurs. Modifie tes choix sur ' + origin + '/Esport.',
+    logo: origin + '/logo.png?v=' + SS.logoV, types: ['movie'], resources: ['catalog', 'meta', 'stream'], idPrefixes: ['esw:'],
+    catalogs: S.enabled ? catalogs : [], behaviorHints: { configurable: true },
+  };
+}
+
+const matchMeta = (m, cfg, S, art) => {
+  const meta = require('./addon').matchMeta(m, cfg, S, art);
+  const mine = isMine(m, cfg) && !m.solo;
+  return { ...meta, id: 'esw:m:' + m.raw, name: (mine ? '⭐ ' : '') + meta.name.replace(/^⭐ /, '') };
+};
+
+// Une fiche « Direct officiel » par tournoi suivi.
+function officialMeta(comp, matches, S, art) {
+  const addon = require('./addon');
+  const event = M.eventsOf(matches, comp)[0];
+  const label = S.compMeta[comp]?.name || addon.COMPS[comp].label;
+  const live = !!event?.live;
+  const next = event && M.upcomingList(event.matches, { upcoming: 1 })[0];
+  const poster = event && addon.posterOn(S) ? art + '/poster/event/' + event.key + '.png?v=o' + (live ? 1 : 0) + '-' + event.matches.length : event?.event.logo || S.compMeta[comp]?.logo || undefined;
+  return {
+    id: 'esw:o:' + comp, type: 'movie', name: (live ? '🔴 ' : '') + label, poster, background: poster, posterShape: 'poster',
+    releaseInfo: live ? '🔴 En direct' : next ? M.fmtDate(next.startTime) : 'Direct officiel',
+    description: ['Le direct officiel du tournoi, avec les casteurs français et anglais.', event ? event.event.name : '',
+      live ? '🔴 En cours.' : next ? 'Prochain match : ' + M.matchTitle(next) + ' · ' + M.fmtDate(next.startTime) : 'Aucun match annoncé pour le moment.'].filter(Boolean).join('\n'),
+    genres: [addon.GAMES[COMP_GAME[comp]].name],
+  };
+}
+
+async function officialStreams(comp, S, cfg, playbackUrl) {
+  const addon = require('./addon');
+  const game = COMP_GAME[comp], G = addon.GAMES[game];
+  const { matches } = await addon.load(S, { comps: [comp] });
+  const all = site.channelsAll(S).filter(c => (c.game || 'val') === game);
+  const blocked = new Set(all.filter(c => c.off).map(c => c.login));
+  const by = new Map(all.filter(c => !c.off && c.role === 'Officiel').map(c => [c.login, { ...c }]));
+  for (const m of matches.filter(x => x.state === 'live')) for (const login of m.channels || []) {
+    if (!by.has(login)) by.set(login, { login, label: login, lang: 'EN', role: 'Officiel' });
+  }
+  for (const team of cfg.follow[comp] || []) {
+    for (const c of cfg.casters[team.key] || site.teamCasters(S, game, team.code)) {
+      if (!by.has(c.login) && !blocked.has(c.login)) by.set(c.login, { ...c, role: 'Casteur', team: team.code || team.name });
+    }
+  }
+  const status = await tw.liveStatus([...by.keys()], AbortSignal.timeout(4500)).catch(() => ({}));
+  const flag = { FR: '🇫🇷', EN: '🇬🇧' };
+  const live = [...by.values()].filter(c => status[c.login]?.live && G.re.test(status[c.login].game || ''))
+    .map(c => ({ ...c, viewers: status[c.login].viewers, title: status[c.login].title }))
+    .sort((a, b) => (a.role === 'Officiel' ? 0 : 1) - (b.role === 'Officiel' ? 0 : 1) || (a.lang === 'FR' ? 0 : 1) - (b.lang === 'FR' ? 0 : 1) || b.viewers - a.viewers);
+  if (live.length) return live.map(c => ({
+    name: '🔴 LIVE\n' + c.label,
+    title: [(flag[c.lang] || '🌐') + ' ' + (c.role === 'Officiel' ? 'Officiel' : '⭐ Casteur ' + c.team), '👁 ' + M.fmtN(c.viewers), String(c.title || '').slice(0, 80)].filter(Boolean).join('\n'),
+    url: playbackUrl(c.login),
+  }));
+  const next = M.upcomingList(matches, { upcoming: 1 })[0];
+  return [{ name: '⏳ Hors direct', title: next ? 'Prochain match\n' + M.fmtDate(next.startTime) : 'Aucun direct officiel en cours.', externalUrl: next?.sourceUrl || G.host }];
+}
+
+async function catalog(id, S, cfg, art, extra) {
+  const addon = require('./addon');
+  const genre = extra.get('genre');
+  const offset = /^\d{1,5}$/.test(extra.get('skip') || '') ? Number(extra.get('skip')) : 0;
+  const comps = cfg.comps.filter(c => !genre || addon.GAMES[COMP_GAME[c]].name === genre);
+  if (!comps.length) return [];
+  const { matches } = await addon.load(S, { comps });
+  if (id === 'esw-official') return offset ? [] : comps.map(c => officialMeta(c, matches, S, art)).sort((a, b) => b.name.startsWith('🔴') - a.name.startsWith('🔴'));
+  const mine = id === 'esw-team' || id === 'esw-myreplays' ? matches.filter(m => isMine(m, cfg)) : matches;
+  let list;
+  if (id === 'esw-team') list = [...M.upcomingList(mine, { upcoming: 60 }), ...M.doneList(mine, S.feat.doneMax)];
+  else if (S.feat.replays && (id === 'esw-replays' || id === 'esw-myreplays')) list = M.doneList(mine, S.feat.doneMax);
+  else return [];
+  return list.slice(offset, offset + PAGE_SIZE).map(m => matchMeta(m, cfg, S, art));
+}
+
+async function route(seg, ctx) {
+  const { req, res, record, base, origin, maintenance, send, json } = ctx;
+  const [resource, type, filename = ''] = seg;
+  const S = site.load(), cfg = cfgOf(S, record.choice);
+  // Affiches et listes de lecture des rediffusions : mêmes routes que le module Esport.
+  if (resource === 'esport') return require('./index').route(seg, { ...ctx, profile: cfg });
+  if (!['catalog', 'meta', 'stream'].includes(resource)) return false;
+  const reply = payload => { json(res, payload, NO_STORE); return true; };
+  const empty = () => reply(resource === 'catalog' ? { metas: [] } : resource === 'meta' ? { meta: null } : { streams: [] });
+  if (type !== 'movie' || !cfg.enabled || maintenance || !['GET', 'HEAD'].includes(req.method)) return empty();
+  const id = (seg.length === 4 ? seg[2] : filename).replace(/\.json$/, '');
+  const art = origin + base + '/esport';
+  try {
+    const addon = require('./addon');
+    if (resource === 'catalog') {
+      const extras = seg.length === 4 ? new URL(req.url, 'http://x').pathname.split('/').pop().replace(/\.json$/, '') : '';
+      return reply({ metas: await catalog(id, S, cfg, art, new URLSearchParams(extras)) });
+    }
+    const official = /^esw:o:([a-z]+)$/.exec(id)?.[1];
+    const raw = /^esw:m:([\w-]{1,120})$/.exec(id)?.[1];
+    const playbackUrl = login => origin + base + '/p/' + login + '.m3u8';
+    if (official && cfg.comps.includes(official)) {
+      if (resource === 'meta') return reply({ meta: officialMeta(official, (await addon.load(S, { comps: [official] })).matches, S, art) });
+      return reply({ streams: S.feat.live ? await officialStreams(official, S, cfg, playbackUrl) : [] });
+    }
+    if (!raw) return empty();
+    if (resource === 'meta') {
+      const m = addon.byRaw(await addon.load(S, { comps: cfg.comps }), raw);
+      return m ? reply({ meta: matchMeta(m, cfg, S, art) }) : empty();
+    }
+    const seal = require('../lib/seal');
+    const streams = await addon.streams('val:m:' + raw, S, cfg, {
+      playbackUrl,
+      replayUrl: parts => seal.available() ? art + '/replay/' + seal.seal(JSON.stringify({ kind: 'esport-replay', scope: base, expires: Date.now() + 6 * 3600e3, parts: parts.slice(0, 8) })) + '.m3u8' : '',
+    });
+    return reply({ streams: streams.filter(s => s.url || s.ytId || s.externalUrl) });
+  } catch {
+    store.log({ k: 'erreur', ou: 'Esport · ' + resource, msg: 'Source indisponible' });
+    return empty();
+  }
+}
+
+module.exports = { page, state, teams, link, unlink, save, byKey, manifest, route, normalizeChoice };

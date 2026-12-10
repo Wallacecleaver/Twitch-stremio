@@ -222,7 +222,8 @@ const httpsUrl = v => typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v) 
 
 function toMatch(row, tournament, now) {
   const date = instant(row?.scheduledAt);
-  if (!MATCH_ID.test(row?.id || '') || !Number.isFinite(date) || !row.teamA?.name || !row.teamB?.name) return null;
+  // Un match annoncé avec une seule équipe est gardé : l'adversaire reste « À déterminer ».
+  if (!MATCH_ID.test(row?.id || '') || !Number.isFinite(date) || (!row.teamA?.name && !row.teamB?.name)) return null;
   const bestOf = Number(/\bBO(\d+)\b/i.exec(row.type || '')?.[1]) || null;
   const scoreA = Number(row.teamAScore) || 0, scoreB = Number(row.teamBScore) || 0;
   const maps = Array.isArray(row.maps) ? row.maps.filter(Boolean) : [];
@@ -240,6 +241,7 @@ function toMatch(row, tournament, now) {
     : started ? 'live' : 'upcoming';
   const score = state === 'done';
   const team = (item, goals, other) => {
+    if (!item?.name) return { name: 'À déterminer', code: 'TBD', logo: null, aliases: [], score: null, win: null };
     const name = norm(item.name), short = String(item.shortName || '').toUpperCase();
     return {
       name: item.name, code: TEAM_CODES[name] || short, logo: httpsUrl(item.logo) || httpsUrl(item.imageUrl) || httpsUrl(item.image) || null,

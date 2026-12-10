@@ -47,6 +47,17 @@ const RL = [
   { login: 'w1llyv', label: 'W1llyv', lang: 'EN', role: 'Co-stream', since: 2 },
   { login: 'feer', label: 'Feer', lang: 'EN', role: 'Co-stream', since: 2 },
 ].map(c => ({ ...c, game: 'rl' }));
+// Co-streamers français et anglophones de chaque équipe, annoncés par Riot pour la LEC 2026
+// (lolesports.com/fr-FR/news/2026-lec-talent-broadcast-partners-and-co-streamers). Clé : code de l'équipe.
+const TEAM = {
+  lol: {
+    KC: [{ login: 'kamet0', label: 'Kameto', lang: 'FR' }],
+    VIT: [{ login: 'peaxy', label: 'Peaxy', lang: 'FR' }, { login: 'troubleinc', label: 'Troubleinc', lang: 'EN' }],
+    G2: [{ login: 'skyyart', label: 'Skyyart', lang: 'FR' }, { login: 'traytonlol', label: 'Trayton', lang: 'FR' }, { login: 'jankos', label: 'Jankos', lang: 'EN' }, { login: 'caltys', label: 'Caltys', lang: 'EN' }],
+    SHFT: [{ login: 'zaboutine', label: 'Zaboutine', lang: 'FR' }],
+  },
+};
 const VERSION = 2;
 module.exports = [...VAL, ...LOL, ...FN, ...RL];
 module.exports.VERSION = VERSION;
+module.exports.TEAM = TEAM;

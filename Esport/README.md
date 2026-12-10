@@ -10,6 +10,19 @@ La recherche Stremio retrouve un match par équipe, jeu, compétition ou phase, 
 
 Le panneau **Sources de calendrier** montre l’état de chaque source et la date de sa dernière lecture complète. Un calendrier en cache peut rester visible pendant une panne. La section **Événements Fortnite manuels** permet de saisir plusieurs sessions et les chaînes de diffusion, avec les horaires de Paris.
 
+## Page /Esport
+
+`https://<ton-serveur>/Esport` permet à chacun de composer son propre addon Esport, séparé du manifest TwitchIO :
+
+1. Connexion avec un compte (les mêmes que la page Alertes).
+2. Dans **Paramètres**, coller le lien (ou l’identifiant) de son manifest TwitchIO et le mot de passe du profil. Les lives suivent les réglages vidéo de ce profil.
+3. Choisir un jeu, un tournoi, puis ses équipes (celles du tournoi). Les casteurs de l’équipe sont cochés d’office, on peut en retirer ou en ajouter.
+4. **Générer mon manifest** (`/e/<clé>/manifest.json`).
+
+Catalogues : direct officiel (casteurs officiels français et anglais), matchs de mes équipes, rediffusions, rediffusions de mes équipes. Les changements de choix ne demandent pas de réinstaller. Seules les compétitions activées dans le dashboard sont proposées.
+
+Les casteurs d’office viennent des co-streamers par équipe du dashboard et de [`channels.js`](channels.js) (`TEAM`).
+
 ## Rocket League
 
 Une nouvelle configuration sélectionne uniquement Rocket League. Le dashboard propose des cases distinctes pour les Opens et qualifications, les Majors, le Championnat du monde, le Club Championship et l’Esports World Cup. Les sélections déjà enregistrées sont conservées. Les profils qui ont choisi une liste personnalisée peuvent modifier leur sélection dans `/config`.
@@ -30,6 +43,7 @@ Les directs Twitch utilisent la lecture TwitchIO. Un match terminé peut propose
 | [`valorant.js`](valorant.js), [`fortnite.js`](fortnite.js) | Calendriers Riot (Valorant et LoL) et Fortnite |
 | [`rocketleague.js`](rocketleague.js) | Calendriers BLAST et rocketleague.com, logos des tournois et liens de diffusion Rocket League |
 | [`channels.js`](channels.js), [`teams.js`](teams.js) | Chaînes Twitch et équipes proposées par défaut |
+| [`web.js`](web.js), [`pages/web.html`](pages/web.html) | Page /Esport et son manifest personnel |
 | [`site.js`](site.js), [`prefs.js`](prefs.js) | Réglages du serveur et des profils Esport |
 | [`pages/`](pages) | Onglet du dashboard et étape Esport de `/config` |
 | [`poster.js`](poster.js), [`replay.js`](replay.js) | Affiches et listes de lecture des rediffusions |

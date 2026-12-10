@@ -51,7 +51,7 @@ test('les calendriers Rocket League isolent les catégories et lisent les flux B
   assert.match(api[0].pathname, /club-championship-kick-off-2027\/matches$/);
   assert(data.matches.every(m => m.game === 'rl' && m.comp === 'rlclub'));
   const by = id => data.matches.find(m => m.raw === 'rl-fixture-' + id);
-  assert.equal(by('tbd'), undefined);
+  assert.equal(by('tbd').teams[1].code, 'TBD'); // adversaire pas encore connu : le match reste affiché
   assert.equal(by('upcoming').state, 'upcoming');
   assert.equal(by('unknown').state, 'unknown');
   assert.equal(by('live').state, 'live');

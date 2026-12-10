@@ -26,4 +26,4 @@ const admin = html => html.replace('{{ESPORT}}', () => page('admin.html'))
   .replace('/*{{ESPORT_ADMIN_JS}}*/', () => gameLogos() + '\n' + page('admin-events.js') + '\n' + page('admin.js'));
 const config = html => html.replace('/*{{ESPORT_CONFIG_JS}}*/', () => page('config.js'));
 
-module.exports = { admin, config };
+module.exports = { admin, config, gameLogos };

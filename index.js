@@ -63,6 +63,7 @@ const createAdwatch = require('./lib/adwatch');
 const createLiveAdReturn = require('./lib/live-ad-return');
 const cfgLib = require('./lib/settings');
 const esport = require('./Esport');
+const esportWeb = require('./Esport/web');
 const fmtLib = require('./lib/format');
 const sealLib = require('./lib/seal');
 const akeys = require('./lib/akeys');
@@ -1549,7 +1550,7 @@ const alertsAccountRevision = crypto.createHash('sha256')
   .update(rawPage('alerte-compte.html')).update(rawPage('alerte-compte.js')).update(asset('alerte-compte.webp'))
   .digest('hex').slice(0, 16);
 const summary = c => [c.cap ? 'max ' + c.cap + 'p' : 'qualité max', c.fps60 ? '60 i/s' : '30 i/s', cfgLib.AD_MODES[c.modes.hd].label, c.hevc && (!c.cap || c.cap > 1080) ? cfgLib.AD_MODES[c.modes.high].label : '', c.fixed + ' fixes', c.hevc ? 'HEVC / AV1' : '', c.tok ? 'compte lié' : '', c.audio ? 'audio' : '', c.seg && c.seg !== 'auto' ? 'segments ' + c.seg : '', c.fmt && c.fmt !== fmtLib.DEFAULT ? 'affichage ' + c.fmt : ''].filter(Boolean).join(' · ');
-const readBody = req => new Promise(r => { let b = ''; req.on('data', c => { b += c; if (b.length > 8000) req.destroy(); }); req.on('end', () => r(b)); req.on('error', () => r(b)); });
+const readBody = (req, max = 8000) => new Promise(r => { let b = ''; req.on('data', c => { b += c; if (b.length > max) req.destroy(); }); req.on('end', () => r(b)); req.on('error', () => r(b)); });
 const text = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, n);
 const hits = new Map(); // limite : 40 signalements / test par minute et par adresse
 const tooMany = req => { const ip = store.ipOf(req), n = (hits.get(ip) || 0) + 1; hits.set(ip, n); if (hits.size > 500) hits.clear(); setTimeout(() => hits.delete(ip), 60000).unref?.(); return n > 40; };
@@ -1855,6 +1856,35 @@ async function configureAlertCatalog(req) {
   }
   return alerts.configureStremio(session, id, input.timeZone);
 }
+// Page /Esport : compte Alertes + profil Stremio lié, puis un manifest Esport personnel (/e/<clé>/manifest.json).
+async function esportWebApi(req, action) {
+  const account = alerts.accountOf(readSession(req));
+  if (!account) return { signedOut: true, error: 'Connecte-toi pour continuer.' };
+  if (tooMany(req)) return { error: 'Trop de demandes. Réessaie dans une minute.' };
+  if (req.method === 'GET') {
+    if (action === 'teams') return esportWeb.teams(new URL(req.url, 'http://x').searchParams.get('comp') || '');
+    return esportWeb.state(account, async id => (await loadProfile(id))?.pseudo || '');
+  }
+  let input;
+  try { input = JSON.parse(await readBody(req, 64 * 1024)); } catch { return { error: 'Requête invalide.' }; }
+  if (input?.action === 'unlink') return esportWeb.unlink(account.id);
+  if (input?.action === 'save') return esportWeb.save(account.id, input.choice);
+  if (input?.action !== 'link') return { error: 'Action inconnue.' };
+  // On accepte l'identifiant seul ou le lien complet du manifest.
+  const typed = String(input.id || '').trim(), id = /\/u\/([A-Za-z0-9_-]{16,40})(?:\/|$)/.exec(typed)?.[1] || typed;
+  if (!ID_RE.test(id)) return { error: 'Colle le lien de ton manifest (…/u/xxxx/manifest.json) ou seulement l’identifiant.' };
+  const password = input.password;
+  if (typeof password !== 'string' || !password.length || password.length > 100) return { error: 'Saisis le mot de passe de ton profil Stremio.' };
+  const ip = store.ipOf(req);
+  if (locked(id) || ipLocked(ip)) return { error: 'Trop d’essais. Réessaie dans quelques minutes.' };
+  const profile = await loadProfile(id);
+  if (!profile?.pw || !pwCheck(password, profile.pw)) {
+    failed(id);
+    ipFailed(ip);
+    return { error: 'Identifiant ou mot de passe du profil Stremio incorrect.' };
+  }
+  return esportWeb.link(account.id, id, profile.pseudo);
+}
 async function profileApi(req) {
   if (tooMany(req)) return { ok: false, error: 'trop de demandes, réessaie dans une minute' };
   const AN = siteLib.annOf(await siteLib.load()); // annonce avec blocage : plus de création ni de modification de profil
@@ -1979,7 +2009,7 @@ async function handler(req, res) {
   let pseudo = '';
   let playbackRequest;
   if (process.env.DEBUG_HTTP === '1') { // diagnostic (désactivé par défaut) : une ligne par requête, avec le lecteur, le statut, les octets envoyés et la durée ; « COUPÉ » = le lecteur a abandonné
-    const t = Date.now(), p = String(req.url).split('?')[0].replace(/^\/a\/[^/]+/, '/a/…').split('/').map(x => (x.length > 30 ? x.slice(0, 10) + '…' : x)).join('/');
+    const t = Date.now(), p = String(req.url).split('?')[0].replace(/^\/([ae])\/[^/]+/, '/$1/…').split('/').map(x => (x.length > 30 ? x.slice(0, 10) + '…' : x)).join('/');
     let n = 0; const w = res.write, e = res.end, add = c => { if (typeof c === 'string' || Buffer.isBuffer(c)) n += Buffer.byteLength(c); };
     res.write = function (c, ...a) { add(c); return w.call(this, c, ...a); };
     res.end = function (c, ...a) { add(c); return e.call(this, c, ...a); };
@@ -1989,7 +2019,7 @@ async function handler(req, res) {
   try {
     let seg = new URL(req.url, 'http://x').pathname.split('/').filter(Boolean).map(decodeURIComponent);
     // adresse personnelle : /c/<pseudo>/<réglages>/... (le pseudo et les réglages voyagent dans l'adresse)
-    let cfg = cfgLib.DEFAULTS, base = '', auth = null, alertCatalog = null;
+    let cfg = cfgLib.DEFAULTS, base = '', auth = null, alertCatalog = null, esw = null;
     if (seg[0] === 'c' && seg.length >= 3) { pseudo = cfgLib.cleanPseudo(seg[1]); cfg = cfgLib.decode(seg[2]) || cfgLib.DEFAULTS; auth = cfg.hevc && cfg.tok ? sealLib.open(cfg.tok) : null; base = '/c/' + encodeURIComponent(seg[1]) + '/' + seg[2]; seg = seg.slice(3); }
     if (seg[0] === 'u' && ID_RE.test(seg[1] || '')) {
       if (!seg[2]) return send(res, 302, 'text/plain', '', { Location: '/u/' + seg[1] + '/configure' });
@@ -2013,6 +2043,20 @@ async function handler(req, res) {
       cfg = profile.cfg;
       auth = cfg.hevc && cfg.tok ? sealLib.open(cfg.tok) : null;
       base = '/a/' + key;
+      seg = seg.slice(2);
+    }
+    if (!base && seg[0] === 'e') { // manifest Esport personnel créé sur /Esport
+      const [, key, resource] = seg;
+      esw = esportWeb.byKey(key, alerts.accountActive);
+      const profile = esw && await loadProfile(esw.profileId);
+      if (!profile || !['manifest.json', 'configure', 'catalog', 'meta', 'stream', 'esport', 'p', 'm', 's'].includes(resource)) {
+        return send(res, 404, 'text/plain; charset=utf-8', 'Lien Esport indisponible.', { 'Cache-Control': 'no-store' });
+      }
+      if (resource === 'configure') return send(res, 302, 'text/plain', '', { Location: '/Esport', 'Cache-Control': 'no-store' });
+      pseudo = profile.pseudo;
+      cfg = profile.cfg;
+      auth = cfg.hevc && cfg.tok ? sealLib.open(cfg.tok) : null;
+      base = '/e/' + key;
       seg = seg.slice(2);
     }
     const strip = s => String(s || '').replace(/\.json$/, '');
@@ -2055,6 +2099,16 @@ async function handler(req, res) {
       return send(res, 200, 'image/svg+xml', svg, { 'Cache-Control': 'private, max-age=45', Vary: 'User-Agent' });
     }
     if (seg[0] === 'logo.svg') return send(res, 200, 'image/svg+xml', asset('logo.svg'), { 'Cache-Control': 'public, max-age=86400' });
+    if (!base && seg.length === 1 && seg[0].toLowerCase() === 'esport') {
+      return send(res, 200, 'text/html; charset=utf-8', esportWeb.page(SS, escH), { 'Cache-Control': 'no-store', 'Content-Security-Policy': CONFIG_CSP });
+    }
+    // Sous /api/alerts : le cookie de session du compte y est envoyé.
+    if (!base && seg[0] === 'api' && seg[1] === 'alerts' && seg[2] === 'esport' && seg.length <= 4) {
+      if (!['GET', 'POST'].includes(req.method)) return send(res, 405, 'text/plain', 'Méthode non autorisée', { Allow: 'GET, POST' });
+      if (req.method === 'POST' && !/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) return send(res, 415, 'text/plain', 'JSON attendu');
+      try { return json(res, await esportWebApi(req, seg[3])); }
+      catch { return json(res, { error: 'Esport est momentanément indisponible. Réessaie.' }); }
+    }
     if (!base && seg.length === 1 && seg[0] === 'alerte') {
       if (!alerts.isSignedIn(readSession(req))) {
         const next = '/alerte' + new URL(req.url, 'http://x').search;
@@ -2169,6 +2223,15 @@ async function handler(req, res) {
     if (seg[0] === 'api' && seg[1] === 'twitch' && seg[2] === 'start' && req.method === 'POST') return json(res, await deviceStart(req));
     if (seg[0] === 'api' && seg[1] === 'twitch' && seg[2] === 'poll' && req.method === 'POST') return json(res, await devicePoll(req));
     if (seg[0] === 'api' && seg[1] === 'report' && req.method === 'POST') return json(res, await report(req, dev));
+    if (esw) {
+      if (seg[0] === 'manifest.json') return json(res, esportWeb.manifest(esw, { site: SS, origin: originOf(req), version: MANIFEST.version, pseudo }));
+      if (F.maint && seg[0] === 'stream') return maint();
+      if (await esportWeb.route(seg, {
+        req, res, record: esw, base, origin: originOf(req), maintenance: F.maint, send, json,
+        twitchVideo: { cfg, auth, vodMaster, absolutize, variantsOf, byQuality, fetchPlaylist },
+      })) return;
+      if (!['p', 'm', 's'].includes(seg[0])) return send(res, 404, 'text/plain; charset=utf-8', 'Contenu Esport indisponible', { 'Cache-Control': 'no-store' });
+    }
     if (seg[0] === 'manifest.json') {
       if (alertCatalog) {
         return json(res, {
@@ -2201,7 +2264,7 @@ async function handler(req, res) {
       return json(res, pseudo ? { ...mf, name: S.name + ' · ' + pseudo, description: MANIFEST.description + ' — profil de ' + pseudo } : mf);
     }
 
-    if (!alertCatalog && await esport.route(seg, {
+    if (!alertCatalog && !esw && await esport.route(seg, {
       req, res, profile: pseudo && cfg.esport, base, origin: originOf(req), maintenance: F.maint, send, json,
       twitchVideo: { cfg, auth, vodMaster, absolutize, variantsOf, byQuality, fetchPlaylist },
     })) return;
@@ -2583,7 +2646,7 @@ async function handler(req, res) {
   } catch (e) {
     if (playbackRequest) playbackLog.write(playbackRequest.trace, { stage: playbackRequest.stage, level: 'error', ...playbackLog.failure(e), ms: Date.now() - playbackRequest.start, player: playbackLog.player(req) });
     console.error('requête :', e.message);
-    store.incr('err'); store.incr('d:' + store.day() + ':err'); store.log({ k: 'erreur', u: pseudo || undefined, ou: String(req.url).split('?')[0].replace(/^\/a\/[^/]+/, '/a/…').slice(0, 60), msg: e.message });
+    store.incr('err'); store.incr('d:' + store.day() + ':err'); store.log({ k: 'erreur', u: pseudo || undefined, ou: String(req.url).split('?')[0].replace(/^\/([ae])\/[^/]+/, '/$1/…').slice(0, 60), msg: e.message });
     if (!res.headersSent) json(res, { error: e.message });
   }
 }
