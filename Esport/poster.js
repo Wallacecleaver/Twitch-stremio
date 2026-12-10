@@ -54,7 +54,7 @@ async function fetchBuf(url) {
     buf = Buffer.concat(chunks);
   } catch { /* affiche sans logo */ }
   if (logoCache.size > 300) logoCache.clear();
-  logoCache.set(url, buf);
+  if (buf) logoCache.set(url, buf);
   return buf;
 }
 const hex = c => '#' + [c.r, c.g, c.b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');

@@ -16,6 +16,12 @@ const adminBodyLimit = 256 * 1024;
 const artCache = new Map(), artJobs = new Map();
 let artSettings;
 
+// 3 affiches dessinées à la fois ; les autres attendent leur tour (Stremio les demande toutes d'un coup).
+let artRunning = 0;
+const artQueue = [];
+const artSlot = () => new Promise(resolve => { if (artRunning < 3) { artRunning++; resolve(); } else artQueue.push(resolve); });
+const artRelease = () => { const next = artQueue.shift(); if (next) next(); else artRunning--; };
+
 function renderArt(settings, key, draw) {
   if (artSettings !== settings) {
     artSettings = settings;
@@ -25,11 +31,11 @@ function renderArt(settings, key, draw) {
   if (cached?.expires > Date.now()) return cached.png;
   const active = artJobs.get(key);
   if (active?.settings === settings) return active.promise;
-  if (artJobs.size >= 3) return null;
+  if (artJobs.size >= 200) return null; // file pleine
   const jobKey = active ? Symbol(key) : key;
-  const promise = draw().then(png => {
+  const promise = artSlot().then(() => draw().finally(artRelease)).then(png => {
     if (artSettings === settings && png.length <= 384 * 1024) {
-      if (artCache.size >= 20) artCache.delete(artCache.keys().next().value);
+      if (artCache.size >= 120) artCache.delete(artCache.keys().next().value);
       artCache.set(key, { png, expires: Date.now() + 5 * 60e3 });
     }
     return png;
@@ -193,4 +199,4 @@ async function route(seg, { req, res, profile, base, origin, maintenance, send, 
   }
 }
 
-module.exports = { config, extendManifest, admin, adminBodyLimit, route, pages };
+module.exports = { config, extendManifest, admin, adminBodyLimit, route, pages, _test: { renderArt } };

@@ -94,7 +94,7 @@ function describe(m, cfg) {
 
 // ---------- adresses des images (générées à la demande) ----------
 const posterOn = S => S.feat.posters && require('./poster').available();
-const DESIGN = 8; // à augmenter quand le design des affiches change (force Stremio à recharger les images)
+const DESIGN = 9; // à augmenter quand le design des affiches change (force Stremio à recharger les images)
 const ver = (m, cfg) => ['d' + DESIGN, m.state, m.startTime % 100000, cfg.score ? 1 : 0].join('-');
 const img = (base, kind, m, cfg) => base + '/' + kind + '/' + m.raw + '.png?v=' + ver(m, cfg);
 
