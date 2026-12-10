@@ -69,7 +69,7 @@ const cast = login => ({ login, ...LANG_CASTS[login] });
 TEAM.rl = {
   KC: [cast('rocketbaguette')],
   M8: [cast('rocketbaguette')],
-  VIT: [cast('rocketbaguette')],
+  VIT: [{ login: 'fuury_off', label: 'Fuury', lang: 'FR' }, cast('rocketbaguette')],
   TH: [{ login: 'rxiirl', label: 'Rxii', lang: 'ES' }, cast('rosdri_twitch')],
   FUR: [{ login: 'dudsmelow', label: 'Duds', lang: 'PT' }, cast('rocketleaguesam')],
   FAZE: [cast('rocketleaguesam')],

@@ -61,6 +61,7 @@ test('chaque équipe reçoit les casteurs de sa langue', () => {
   assert.strictEqual(of(['TH', 'NRG'], 'rxiirl').team, 'TH');
   assert.strictEqual(of(['FUR', 'NRG'], 'dudsmelow').lang, 'PT');
   assert.ok(of(['KC', 'NRG'], 'kamet0') && of(['KC', 'NRG'], 'rocketbaguette').home);
+  assert.strictEqual(of(['VIT', 'NRG'], 'fuury_off').team, 'VIT');
   assert.ok(!of(['NRG', 'SSG'], 'rosdri_twitch'), 'pas de cast espagnol sans équipe espagnole');
   assert.ok(rlCovers(match(['TH', 'NRG']), of(['TH', 'NRG'], 'rosdri_twitch'), 'RLCS en directo'));
   assert.ok(!rlCovers(match(['TH', 'NRG']), of(['TH', 'NRG'], 'rosdri_twitch'), 'RLCS KC vs VIT'));
