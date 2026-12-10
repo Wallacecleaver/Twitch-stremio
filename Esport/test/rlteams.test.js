@@ -49,3 +49,19 @@ test('mapping des lives Rocket League avec un match', () => {
   assert.ok(!rlCovers({ game: 'lol', state: 'live' }, { team: 'KC' }, 'x'));
   assert.ok(!rlCovers({ game: 'rl', state: 'upcoming' }, { team: 'KC' }, 'x'));
 });
+
+test('chaque équipe reçoit les casteurs de sa langue', () => {
+  const { channelsFor, rlCovers } = require('../addon')._test;
+  for (const code of Object.keys(CHANNELS.TEAM.rl)) assert.ok(rlTeams.TEAMS.some(t => t.code === code), code);
+  const S = site.clean({ enabled: true });
+  const match = codes => ({ game: 'rl', comp: 'rlclub', state: 'live', channels: ['rlesports'], teams: codes.map(code => ({ code, name: code })) });
+  const of = (codes, login) => channelsFor(match(codes), S).find(c => c.login === login);
+  assert.strictEqual(of(['TH', 'NRG'], 'rosdri_twitch').lang, 'ES');
+  assert.strictEqual(of(['TH', 'NRG'], 'rosdri_twitch').role, 'Officiel');
+  assert.strictEqual(of(['TH', 'NRG'], 'rxiirl').team, 'TH');
+  assert.strictEqual(of(['FUR', 'NRG'], 'dudsmelow').lang, 'PT');
+  assert.ok(of(['KC', 'NRG'], 'kamet0') && of(['KC', 'NRG'], 'rocketbaguette').home);
+  assert.ok(!of(['NRG', 'SSG'], 'rosdri_twitch'), 'pas de cast espagnol sans équipe espagnole');
+  assert.ok(rlCovers(match(['TH', 'NRG']), of(['TH', 'NRG'], 'rosdri_twitch'), 'RLCS en directo'));
+  assert.ok(!rlCovers(match(['TH', 'NRG']), of(['TH', 'NRG'], 'rosdri_twitch'), 'RLCS KC vs VIT'));
+});

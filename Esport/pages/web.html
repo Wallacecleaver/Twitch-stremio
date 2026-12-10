@@ -113,7 +113,7 @@ form.link { display:grid; gap:10px; max-width:460px; margin-top:10px; }
 /*{{LOGOS}}*/
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const node = Object.assign(document.createElement(tag), props); node.append(...kids.filter(Boolean)); return node; };
-const FLAG = { FR: '🇫🇷', EN: '🇬🇧' };
+const FLAG = { FR: '🇫🇷', EN: '🇬🇧', ES: '🇪🇸', PT: '🇧🇷', SV: '🇸🇪' };
 let data, choice, game = '', comp = '', info = null, focus = '';
 const teamsCache = new Map();
 

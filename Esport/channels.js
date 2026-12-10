@@ -56,10 +56,33 @@ const TEAM = {
     SHFT: [{ login: 'zaboutine', label: 'Zaboutine', lang: 'FR' }],
   },
 };
+// Rocket League : diffusions officielles dans la langue d'une équipe (guide rocketleague.com du Kick-Off 2027).
+// Elles accompagnent les matchs de cette équipe sans être présentées comme ses co-streamers.
+const LANG_CASTS = {
+  rocketbaguette: { label: 'Rocket Baguette', lang: 'FR' },
+  rosdri_twitch: { label: 'Rosdri', lang: 'ES' },
+  rocketleaguesam: { label: 'Rocket League SAM', lang: 'PT' },
+  svenskaraketligan: { label: 'Svenska Raketligan', lang: 'SV' },
+};
+const cast = login => ({ login, ...LANG_CASTS[login] });
+// Kameto (KC), Squeezie et Gotaga (M8) viennent des réglages généraux du dashboard.
+TEAM.rl = {
+  KC: [cast('rocketbaguette')],
+  M8: [cast('rocketbaguette')],
+  VIT: [cast('rocketbaguette')],
+  TH: [{ login: 'rxiirl', label: 'Rxii', lang: 'ES' }, cast('rosdri_twitch')],
+  FUR: [{ login: 'dudsmelow', label: 'Duds', lang: 'PT' }, cast('rocketleaguesam')],
+  FAZE: [cast('rocketleaguesam')],
+  PCS: [cast('rocketleaguesam')],
+  NIP: [cast('svenskaraketligan')],
+};
+const LANGS = ['FR', 'EN', 'ES', 'PT', 'SV'];
 const VERSION = 3;
-// Anciens pseudos erronés encore présents dans des réglages enregistrés. Rosdri caste en espagnol : retiré.
+// Anciens pseudos erronés encore présents dans des réglages enregistrés. Rosdri (espagnol) n'est plus une chaîne générale.
 const FIXED = { fuury: 'fuury_off', retals: 'retalsrl', chiefbeef: 'chiefbeef_rl', rosdri: '' };
 module.exports = [...VAL, ...LOL, ...FN, ...RL];
 module.exports.VERSION = VERSION;
 module.exports.TEAM = TEAM;
 module.exports.FIXED = FIXED;
+module.exports.LANG_CASTS = LANG_CASTS;
+module.exports.LANGS = LANGS;

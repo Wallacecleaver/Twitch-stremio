@@ -54,4 +54,4 @@ Lance les tests avec `node --test Esport/test/*.test.js`.
 
 Le moteur Esport provient du [dépôt Esportio](https://github.com/Wallacecleaver/esport-stremio/tree/36cbc9b45ecf44a0b00cef0b5905e6782fda4969).
 
-Les équipes Rocket League (codes, régions, autres noms, logos BLAST) sont dans `Esport/rlteams.js`. Pendant un match en direct, les casteurs des équipes en live sur Rocket League sont proposés, ainsi que les flux officiels quand BLAST ne précise pas la chaîne.
+Les équipes Rocket League (codes, régions, autres noms, logos BLAST) sont dans `Esport/rlteams.js`. Chaque équipe a ses casteurs dans sa langue (`TEAM.rl` dans `Esport/channels.js`). Pendant un match en direct, les casteurs des équipes en live sur Rocket League sont proposés, ainsi que les flux officiels quand BLAST ne précise pas la chaîne.

@@ -34,13 +34,13 @@ function clean(o = {}) {
     const t = Object.create(null);
     for (const [code, list] of Object.entries(o.teamChannels).slice(0, 80)) {
       const k = str(code, 8).toUpperCase(); if (!/^[A-Z0-9_-]+$/.test(k) || !Array.isArray(list)) continue;
-      const l = list.map(x => ({ login: str(x && x.login, 25).toLowerCase().replace(/^@/, ''), label: str(x && x.label, 30), lang: x && x.lang === 'EN' ? 'EN' : 'FR' })).filter(x => /^[a-z0-9_]{3,25}$/.test(x.login)).slice(0, 8);
+      const l = list.map(x => ({ login: str(x && x.login, 25).toLowerCase().replace(/^@/, ''), label: str(x && x.label, 30), lang: CHANNELS.LANGS.includes(x && x.lang) ? x.lang : 'FR' })).filter(x => /^[a-z0-9_]{3,25}$/.test(x.login)).slice(0, 8);
       if (l.length) t[k] = l.map(x => ({ ...x, label: x.label || x.login }));
     }
     c.teamChannels = t;
   } else c.teamChannels = JSON.parse(JSON.stringify(DEF.teamChannels));
   if (Array.isArray(o.channels)) {
-    const ch = o.channels.map(x => ({ login: str(x && x.login, 25).toLowerCase().replace(/^@/, ''), label: str(x && x.label, 30), lang: ['FR', 'EN'].includes(x && x.lang) ? x.lang : 'EN', role: x && x.role === 'Officiel' ? 'Officiel' : 'Co-stream', game: ['lol', 'fn', 'rl'].includes(x && x.game) ? x.game : 'val', off: !!(x && x.off) })).filter(x => /^[a-z0-9_]{3,25}$/.test(x.login)).slice(0, 40);
+    const ch = o.channels.map(x => ({ login: str(x && x.login, 25).toLowerCase().replace(/^@/, ''), label: str(x && x.label, 30), lang: CHANNELS.LANGS.includes(x && x.lang) ? x.lang : 'EN', role: x && x.role === 'Officiel' ? 'Officiel' : 'Co-stream', game: ['lol', 'fn', 'rl'].includes(x && x.game) ? x.game : 'val', off: !!(x && x.off) })).filter(x => /^[a-z0-9_]{3,25}$/.test(x.login)).slice(0, 40);
     // Corrige les pseudos Rocket League erronés déjà enregistrés, sans créer de doublon.
     const fixed = ch.map(x => x.game === 'rl' && Object.hasOwn(CHANNELS.FIXED, x.login) ? { ...x, login: CHANNELS.FIXED[x.login] } : x)
       .filter((x, i, all) => x.login && all.findIndex(y => y.game === x.game && y.login === x.login) === i);

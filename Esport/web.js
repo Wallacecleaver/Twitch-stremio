@@ -10,6 +10,7 @@ const prefs = require('./prefs');
 const M = require('./model');
 const tw = require('./twitch');
 const pages = require('./pages');
+const CHANNELS = require('./channels');
 const rlTeams = require('./rlteams');
 
 const KEY_RE = /^[A-Za-z0-9_-]{32}$/;
@@ -41,7 +42,7 @@ const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u001f<>"]/g, '').trim(
 const teamKey = (game, team) => game + ':' + (team.code && team.code !== 'TBD' ? team.code : M.norm(team.name)).toUpperCase();
 const caster = c => {
   const login = clean(c?.login, 25).toLowerCase().replace(/^@/, '');
-  return LOGIN_RE.test(login) ? { login, label: clean(c.label, 30) || login, lang: c.lang === 'EN' ? 'EN' : 'FR' } : null;
+  return LOGIN_RE.test(login) ? { login, label: clean(c.label, 30) || login, lang: CHANNELS.LANGS.includes(c.lang) ? c.lang : 'FR' } : null;
 };
 
 // { follow: { <compétition>: [{ name, code, key }] }, casters: { <jeu:CODE>: [{ login, label, lang }] }, score }
@@ -250,7 +251,7 @@ async function officialStreams(comp, S, cfg, playbackUrl) {
     }
   }
   const status = await tw.liveStatus([...by.keys()], AbortSignal.timeout(4500)).catch(() => ({}));
-  const flag = { FR: '🇫🇷', EN: '🇬🇧' };
+  const flag = { FR: '🇫🇷', EN: '🇬🇧', ES: '🇪🇸', PT: '🇧🇷', SV: '🇸🇪' };
   const live = [...by.values()].filter(c => status[c.login]?.live && G.re.test(status[c.login].game || ''))
     .map(c => ({ ...c, viewers: status[c.login].viewers, title: status[c.login].title }))
     .sort((a, b) => (a.role === 'Officiel' ? 0 : 1) - (b.role === 'Officiel' ? 0 : 1) || (a.lang === 'FR' ? 0 : 1) - (b.lang === 'FR' ? 0 : 1) || b.viewers - a.viewers);

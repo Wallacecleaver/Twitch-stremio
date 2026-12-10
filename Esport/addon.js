@@ -7,6 +7,7 @@ const fn = require('./fortnite');
 const rl = require('./rocketleague');
 const M = require('./model');
 const siteLib = require('./site');
+const CHANNELS = require('./channels');
 const { RL_COMPS } = require('./prefs');
 
 // Une lecture partagée par jeu. Un échec conserve la dernière réponse de ce jeu.
@@ -75,7 +76,7 @@ async function load(S, { force = false, comps = S.comps } = {}) {
 const byRaw = (data, raw) => data.matches.find(m => m.raw === String(raw));
 
 // ---------- affichage ----------
-const FLAG = { FR: '🇫🇷', EN: '🇬🇧' };
+const FLAG = { FR: '🇫🇷', EN: '🇬🇧', ES: '🇪🇸', PT: '🇧🇷', SV: '🇸🇪' };
 const star = (m, cfg) => (M.hasTeam(m, cfg.teams) ? '⭐ ' : '');
 const stateLabel = m => (m.state === 'live' ? '🔴 En direct' : m.state === 'done' ? '📼 Rediffusion' : m.state === 'unknown' ? 'Statut non confirmé' : '⏳ ' + M.fmtDate(m.startTime));
 function scoreLine(m) {
@@ -248,7 +249,10 @@ function channelsFor(m, S, cfg) {
     const picked = followed && cfg.casters?.[followed.key];
     for (const c of picked || siteLib.teamCasters(S, game, t.code)) {
       const cur = by.get(c.login) || { login: c.login, label: c.label, lang: c.lang, role: 'Co-stream' };
-      cur.team = up(t.code); cur.label = c.label || cur.label; cur.chosen = cur.chosen || !!followed; by.set(c.login, cur);
+      // Diffusion officielle dans la langue de l'équipe : elle reste « Officiel ».
+      if (game === 'rl' && Object.hasOwn(CHANNELS.LANG_CASTS, c.login)) Object.assign(cur, { role: 'Officiel', lang: CHANNELS.LANG_CASTS[c.login].lang, home: true });
+      else cur.team = up(t.code);
+      cur.label = c.label || cur.label; cur.chosen = cur.chosen || !!followed; by.set(c.login, cur);
     }
   }
   for (const login of m.channels || []) {
@@ -268,10 +272,13 @@ function rlCovers(m, c, title) {
   // Un casteur d'une des deux équipes, en live sur le jeu pendant le match, le commente.
   if (c.team) return true;
   if (c.role !== 'Officiel' || /\b(?:vs|versus)\b/i.test(title || '')) return false;
+  const event = /rlcs|kick-?off|major|world|championship|ewc|open/i.test(title || '');
+  // La diffusion dans la langue d'une des équipes est proposée quelle que soit la chaîne du match.
+  if (c.home) return event;
   // BLAST indique la chaîne du match : seule la chaîne française suit en plus le flux principal.
   if (m.channels?.length) return c.login === 'rocketbaguette' && m.channels.includes('rocketleague');
   // Chaîne non précisée : on propose les flux officiels, le spectateur choisit principal ou secondaire.
-  return /rlcs|kick-?off|major|world|championship|ewc|open/i.test(title || '');
+  return event;
 }
 const dur = parts => { let t = 0; for (const p of parts) { if (p.e == null) return 0; t += p.e - p.s; } return t; };
 const fmtDur = s => { const h = Math.floor(s / 3600), mn = Math.round((s % 3600) / 60); return h ? h + ' h ' + String(mn).padStart(2, '0') : mn + ' min'; };
@@ -358,4 +365,4 @@ async function streams(id, S, cfg, { playbackUrl, replayUrl }) {
   return out;
 }
 
-module.exports = { reset, load, byRaw, catalogs, catalog, meta, matchMeta, streams, posterOn, eventByKey, COMPS, GAMES, _test: { rlCovers } };
+module.exports = { reset, load, byRaw, catalogs, catalog, meta, matchMeta, streams, posterOn, eventByKey, COMPS, GAMES, _test: { rlCovers, channelsFor } };
