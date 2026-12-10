@@ -32,7 +32,13 @@ function loadEsport({$,api,esc,toast}){
  const GAMES=ESPORT_GAMES, gameOf=Object.fromEntries(GAMES.map(g=>[g[0],g]));
  let autoLogos={};
  const glyph=g=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+gameOf[g][3]+'"/></svg>';
- const tile=(g,src,size)=>'<span class="es-logo '+(size||'')+'" style="--g:'+gameOf[g][2]+'">'+glyph(g)+(/^https:\/\//.test(src||'')?'<img src="'+esc(src)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'')+'</span>';
+ const wmark=g=>realLogo(g)?'':glyph(g);
+ const realLogo=g=>(typeof ESPORT_LOGOS==='object'&&ESPORT_LOGOS[g])||'';
+ const isImg=u=>/^(https:\/\/|data:image\/png;base64,)/.test(u||'');
+ const tile=(g,src,size)=>{
+  const url=isImg(src)?src:realLogo(g), real=url.startsWith('data:');
+  return '<span class="es-logo '+(size||'')+(real?' real':'')+'" style="--g:'+gameOf[g][2]+'">'+(url?'':glyph(g))+(url?'<img src="'+esc(url)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'')+'</span>';
+ };
  const makeChannel=(c={})=>{
   const g=gameOf[c.game]?c.game:'rl', row=document.createElement('div');
   row.className='es-chan';row.dataset.game=g;row.style.setProperty('--g',gameOf[g][2]);
@@ -56,8 +62,9 @@ function loadEsport({$,api,esc,toast}){
   return /^https:\/\//.test(own)?own:(autoLogos[card.dataset.id]||'');
  };
  const paintLogo=card=>{
-  const box=card.querySelector('.es-logo'), old=box.querySelector('img'), src=logoSrc(card);
+  const box=card.querySelector('.es-logo'), old=box.querySelector('img'), src=logoSrc(card)||realLogo(card.dataset.game);
   if(old)old.remove();
+  box.classList.toggle('real',src.startsWith('data:'));
   if(src){const img=document.createElement('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.src=src;box.append(img)}
  };
  const refresh=()=>{
@@ -79,7 +86,12 @@ function loadEsport({$,api,esc,toast}){
   }
  };
  // les logos qui ne chargent pas retombent sur l'icône du jeu
- form.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.remove()},true);
+ form.addEventListener('error',e=>{
+  const img=e.target;if(img.tagName!=='IMG')return;
+  const box=img.closest('.es-logo'), g=(img.closest('[data-game]')||{dataset:{}}).dataset.game||'', fallback=realLogo(g);
+  if(box&&fallback&&img.src!==fallback){img.src=fallback;box.classList.add('real')}
+  else{img.remove();if(box&&g&&!box.querySelector('svg'))box.insertAdjacentHTML('afterbegin',glyph(g))}
+ },true);
  form.addEventListener('input',e=>{
   dirty();
   if(e.target.dataset.key==='logo'){const card=e.target.closest('.es-comp');paintLogo(card);refresh()}
@@ -108,13 +120,13 @@ function loadEsport({$,api,esc,toast}){
   $('#es-admin-year').value=s.startYear;
   form.querySelectorAll('[data-es-feature]').forEach(el=>{el.checked=s.feat[el.dataset.esFeature]});
   for(const key of ['live','team','replays'])$('#es-cat-'+key).value=s.catNames[key]||'';
-  $('#es-games').innerHTML=GAMES.map(([g,label,color,,desc])=>'<button type="button" class="es-gcard" id="es-g-'+g+'" data-go="es-'+g+'" style="--g:'+color+'"><span class="wm">'+glyph(g)+'</span>'
+  $('#es-games').innerHTML=GAMES.map(([g,label,color,,desc])=>'<button type="button" class="es-gcard" id="es-g-'+g+'" data-game="'+g+'" data-go="es-'+g+'" style="--g:'+color+'"><span class="wm">'+wmark(g)+'</span>'
    +'<span class="top">'+tile(g,'','xl')+'<span class="nm"><b>'+esc(label)+'</b><small>'+esc(desc)+'</small></span></span>'
    +'<span class="chips"><span class="chip s-comps"></span><span class="chip s-chan"></span></span><span class="es-minis"></span><span class="go">Gérer →</span></button>').join('');
   for(const [g,label,color,,desc] of GAMES){
    const list=competitions.filter(c=>(c.game||'val')===g);
    $('#es-head-'+g).style.setProperty('--g',color);
-   $('#es-head-'+g).innerHTML='<span class="wm">'+glyph(g)+'</span>'+tile(g,'','xl')+'<div class="txt"><h1>'+esc(label)+'</h1><p>'+esc(desc)+'</p><div class="chips"><span class="chip s-comps"></span><span class="chip s-chan"></span></div></div>'
+   $('#es-head-'+g).innerHTML='<span class="wm">'+wmark(g)+'</span>'+tile(g,'','xl')+'<div class="txt"><h1>'+esc(label)+'</h1><p>'+esc(desc)+'</p><div class="chips"><span class="chip s-comps"></span><span class="chip s-chan"></span></div></div>'
     +'<div class="acts"><button class="btn" type="button" data-act="all" data-game="'+g+'">Tout activer</button><button class="btn" type="button" data-act="none" data-game="'+g+'">Tout décocher</button></div>';
    $('#es-comps-'+g).innerHTML=list.map(c=>{
     const m=compMeta[c.id]||{};
