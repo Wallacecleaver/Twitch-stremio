@@ -1,6 +1,7 @@
 'use strict';
 
 const { norm, slug, yearOf } = require('./model');
+const teamsDb = require('./rlteams');
 
 // BLAST a déplacé Rocket League de rocketleague.blast.tv vers blast.tv/rl : on lit la nouvelle adresse, l'ancienne sert de repli.
 const SITES = ['https://blast.tv/rl', 'https://rocketleague.blast.tv'];
@@ -14,14 +15,6 @@ const MATCH_ID = /^[a-z0-9-]{8,70}$/i;
 const DAY = 24 * 3600e3;
 // Nombre d'éditions terminées gardées par catégorie ; les tournois en cours ou à venir sont toujours gardés.
 const HISTORY = { rlopen: 10, rlmajor: 4, rlworld: 2, rlclub: 12, rlewc: 4 };
-const TEAM_CODES = {
-  karminecorp: 'KC', gentlemates: 'M8', vitality: 'VIT', teamvitality: 'VIT', ninjasinpyjamas: 'NIP', gengmobil1racing: 'GEN.G',
-  teamfalcons: 'FAL', spacestation: 'SSG', spacestationgaming: 'SSG', shopifyrebellion: 'SR', manchestercity: 'MCI',
-  allgamersglobal: 'AG', teamheretics: 'TH', geekayesports: 'GK', twistedminds: 'TM', fazeesports: 'FAZE', fazeclan: 'FAZE',
-  wolvesesports: 'WLV', furia: 'FUR', futesports: 'FUT', teamvision: 'VSN', pcsstride: 'PCS', nrg: 'NRG', m80: 'M80',
-  pioneers: 'PNR', wildcard: 'WC', pwr: 'PWR',
-};
-const ALIASES = { vitality: ['Team Vitality'], fazeesports: ['FaZe Clan', 'FaZe'], gengmobil1racing: ['Gen.G'], allgamersglobal: ['All Gamers', 'AG.AL'], manchestercity: ['Man City'] };
 const memo = new Map();
 let tournamentList, officialList;
 
@@ -242,10 +235,11 @@ function toMatch(row, tournament, now) {
   const score = state === 'done';
   const team = (item, goals, other) => {
     if (!item?.name) return { name: 'À déterminer', code: 'TBD', logo: null, aliases: [], score: null, win: null };
-    const name = norm(item.name), short = String(item.shortName || '').toUpperCase();
+    const known = teamsDb.find(item.name), short = String(item.shortName || '').toUpperCase();
     return {
-      name: item.name, code: TEAM_CODES[name] || short, logo: httpsUrl(item.logo) || httpsUrl(item.imageUrl) || httpsUrl(item.image) || null,
-      aliases: [short, ...(ALIASES[name] || [])].filter(Boolean),
+      name: item.name, code: known?.code || short,
+      logo: httpsUrl(item.logo) || httpsUrl(item.imageUrl) || httpsUrl(item.image) || teamsDb.logoUrl(known?.id) || teamsDb.logoUrl(item.id),
+      aliases: [short, ...(known ? [known.name, ...known.aliases] : [])].filter(Boolean),
       score: score ? goals : null, win: score ? goals > other : null,
     };
   };

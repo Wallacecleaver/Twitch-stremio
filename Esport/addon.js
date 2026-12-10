@@ -262,6 +262,17 @@ function channelsFor(m, S, cfg) {
   }
   return [...by.values()].filter(c => !blocked.has(c.login));
 }
+// Rocket League joue deux matchs en parallèle et ses titres de live citent rarement les équipes.
+function rlCovers(m, c, title) {
+  if (m.game !== 'rl' || m.state !== 'live') return false;
+  // Un casteur d'une des deux équipes, en live sur le jeu pendant le match, le commente.
+  if (c.team) return true;
+  if (c.role !== 'Officiel' || /\b(?:vs|versus)\b/i.test(title || '')) return false;
+  // BLAST indique la chaîne du match : seule la chaîne française suit en plus le flux principal.
+  if (m.channels?.length) return c.login === 'rocketbaguette' && m.channels.includes('rocketleague');
+  // Chaîne non précisée : on propose les flux officiels, le spectateur choisit principal ou secondaire.
+  return /rlcs|kick-?off|major|world|championship|ewc|open/i.test(title || '');
+}
 const dur = parts => { let t = 0; for (const p of parts) { if (p.e == null) return 0; t += p.e - p.s; } return t; };
 const fmtDur = s => { const h = Math.floor(s / 3600), mn = Math.round((s % 3600) / 60); return h ? h + ' h ' + String(mn).padStart(2, '0') : mn + ' min'; };
 async function liveSources(m, cfg, S, playbackUrl, onlyMatch) {
@@ -276,7 +287,8 @@ async function liveSources(m, cfg, S, playbackUrl, onlyMatch) {
     tw.liveStatus(known, AbortSignal.timeout(4500)).catch(() => ({})),
     S.feat.discover ? disc.discover(m, about, known.concat(disabled)).catch(() => []) : [],
   ]);
-  const live = chans.filter(c => st[c.login]?.live && G.re.test(st[c.login].game || '') && about(st[c.login].title, { official: c.role === 'Officiel', eventChannel: c.eventChannel || c.chosen }))
+  const live = chans.filter(c => st[c.login]?.live && G.re.test(st[c.login].game || '')
+    && (about(st[c.login].title, { official: c.role === 'Officiel', eventChannel: c.eventChannel || c.chosen }) || rlCovers(m, c, st[c.login].title)))
     .map(c => ({ ...c, ...st[c.login], label: c.label, lang: c.lang, role: c.role, team: c.team, trusted: c.trusted, player: c.player, chosen: c.chosen, fav: !!c.player || !!c.chosen || favoriteCodes.has(c.team) }))
     .concat(found.map(f => ({ login: f.login, label: f.name, lang: String(f.lang || '').split(/[-_]/)[0], role: 'Trouvé', found: f.found, viewers: f.viewers, game: f.game, title: f.title, team: '', fav: false })));
   const score = c => (c.fav ? 0 : 4) + (c.lang === lang ? 0 : 2) + (c.team ? 0 : 1);
@@ -346,4 +358,4 @@ async function streams(id, S, cfg, { playbackUrl, replayUrl }) {
   return out;
 }
 
-module.exports = { reset, load, byRaw, catalogs, catalog, meta, matchMeta, streams, posterOn, eventByKey, COMPS, GAMES };
+module.exports = { reset, load, byRaw, catalogs, catalog, meta, matchMeta, streams, posterOn, eventByKey, COMPS, GAMES, _test: { rlCovers } };

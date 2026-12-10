@@ -45,6 +45,7 @@ input[type=text],input[type=password],input[type=search] { width:100%; backgroun
 .team { display:flex; flex-direction:column; align-items:center; gap:6px; padding:12px 8px; background:#0f0c18; border:1px solid var(--line); border-radius:12px; cursor:pointer; text-align:center; font-size:.85rem; font-weight:600; overflow-wrap:anywhere; }
 .team img,.team .ph { width:42px; height:42px; object-fit:contain; }
 .team .ph { display:grid; place-items:center; border-radius:50%; background:var(--card2); font-size:.75rem; }
+.team small { color:var(--muted); font-weight:500; font-size:.72rem; }
 .team[aria-pressed=true] { border-color:var(--violet); background:var(--card2); }
 .casters { margin-top:14px; border-top:1px solid var(--line); padding-top:14px; }
 .casters h3 { font-size:.95rem; margin-bottom:8px; }
@@ -195,8 +196,9 @@ function renderTeams() {
   $('search').hidden = allTeams().length < 9;
   $('teams').hidden = !allTeams().length;
   $('teams').replaceChildren(...allTeams().filter(t => (t.name + ' ' + t.code).toLowerCase().includes(query)).map(t => {
-    const picture = t.logo ? el('img', { src: t.logo, alt: '', loading: 'lazy' }) : el('span', { className: 'ph', textContent: (t.code || t.name).slice(0, 3) });
-    return setPressed(el('button', { type: 'button', className: 'team', onclick: () => toggleTeam(t) }, picture, el('span', { textContent: t.name })), followed.has(t.key));
+    const placeholder = () => el('span', { className: 'ph', textContent: (t.code || t.name).slice(0, 3) });
+    const picture = t.logo ? el('img', { src: t.logo, alt: '', loading: 'lazy', onerror: e => e.target.replaceWith(placeholder()) }) : placeholder();
+    return setPressed(el('button', { type: 'button', className: 'team', onclick: () => toggleTeam(t) }, picture, el('span', { textContent: t.name }), t.region && el('small', { textContent: t.region })), followed.has(t.key));
   }));
   renderCasters();
 }

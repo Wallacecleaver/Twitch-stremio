@@ -41,7 +41,10 @@ function clean(o = {}) {
   } else c.teamChannels = JSON.parse(JSON.stringify(DEF.teamChannels));
   if (Array.isArray(o.channels)) {
     const ch = o.channels.map(x => ({ login: str(x && x.login, 25).toLowerCase().replace(/^@/, ''), label: str(x && x.label, 30), lang: ['FR', 'EN'].includes(x && x.lang) ? x.lang : 'EN', role: x && x.role === 'Officiel' ? 'Officiel' : 'Co-stream', game: ['lol', 'fn', 'rl'].includes(x && x.game) ? x.game : 'val', off: !!(x && x.off) })).filter(x => /^[a-z0-9_]{3,25}$/.test(x.login)).slice(0, 40);
-    if (ch.length) c.channels = ch.map(x => ({ ...x, label: x.label || x.login }));
+    // Corrige les pseudos Rocket League erronés déjà enregistrés, sans créer de doublon.
+    const fixed = ch.map(x => x.game === 'rl' && Object.hasOwn(CHANNELS.FIXED, x.login) ? { ...x, login: CHANNELS.FIXED[x.login] } : x)
+      .filter((x, i, all) => x.login && all.findIndex(y => y.game === x.game && y.login === x.login) === i);
+    if (fixed.length) c.channels = fixed.map(x => ({ ...x, label: x.label || x.login }));
   }
   { // noms, descriptions et logos des compétitions + noms des catalogues généraux (réglés dans l'onglet Jeux)
     const cm = {}, src = o.compMeta && typeof o.compMeta === 'object' && !Array.isArray(o.compMeta) ? o.compMeta : {};
@@ -129,4 +132,4 @@ async function save(patch) {
   return load();
 }
 
-module.exports = { load, save, channelsAll, teamChannelsOf, teamCasters };
+module.exports = { load, save, clean, channelsAll, teamChannelsOf, teamCasters };

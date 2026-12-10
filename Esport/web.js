@@ -10,6 +10,7 @@ const prefs = require('./prefs');
 const M = require('./model');
 const tw = require('./twitch');
 const pages = require('./pages');
+const rlTeams = require('./rlteams');
 
 const KEY_RE = /^[A-Za-z0-9_-]{32}$/;
 const LOGIN_RE = /^[a-z0-9_]{3,25}$/;
@@ -145,8 +146,11 @@ async function teams(comp) {
     if (!found.has(key)) found.set(key, { key, name: t.name, code: t.code || '', logo: t.logo || '', casters: site.teamCasters(S, game, t.code).map(caster).filter(Boolean) });
     else if (!found.get(key).logo && t.logo) found.get(key).logo = t.logo;
   }
+  // Rocket League : les équipes du circuit d'abord, par région, puis celles venues des qualifications.
+  if (game === 'rl') for (const t of found.values()) t.region = rlTeams.find(t.name)?.region || '';
+  const rank = t => game !== 'rl' ? 0 : t.region ? rlTeams.REGIONS.indexOf(t.region) : rlTeams.REGIONS.length;
   return {
-    ok: true, teams: [...found.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr')), editions: used.map(e => e.event.name).slice(0, 4),
+    ok: true, teams: [...found.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'fr')), editions: used.map(e => e.event.name).slice(0, 4),
     suggestions, official, error: data.errors.length && !data.matches.length ? 'Le calendrier de ce jeu ne répond pas pour le moment.' : '',
   };
 }
