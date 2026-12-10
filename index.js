@@ -2099,9 +2099,6 @@ async function handler(req, res) {
       return send(res, 200, 'image/svg+xml', svg, { 'Cache-Control': 'private, max-age=45', Vary: 'User-Agent' });
     }
     if (seg[0] === 'logo.svg') return send(res, 200, 'image/svg+xml', asset('logo.svg'), { 'Cache-Control': 'public, max-age=86400' });
-    if (!base && seg.length === 1 && seg[0].toLowerCase() === 'esport') {
-      return send(res, 200, 'text/html; charset=utf-8', esportWeb.page(SS, escH), { 'Cache-Control': 'no-store', 'Content-Security-Policy': CONFIG_CSP });
-    }
     // Sous /api/alerts : le cookie de session du compte y est envoyé.
     if (!base && seg[0] === 'api' && seg[1] === 'alerts' && seg[2] === 'esport' && seg.length <= 4) {
       if (!['GET', 'POST'].includes(req.method)) return send(res, 405, 'text/plain', 'Méthode non autorisée', { Allow: 'GET, POST' });
@@ -2119,7 +2116,15 @@ async function handler(req, res) {
       const html = rawPage('alerte.html').replace(/\{\{(NAME|TITLE|INTRO|COLOR|REVISION)\}\}/g, (_, key) => escH(fields[key]));
       return send(res, 200, 'text/html; charset=utf-8', html, { 'Cache-Control': 'no-store', 'Content-Security-Policy': CONFIG_CSP });
     }
-    const esportLogin = !base && seg.length === 2 && seg[0].toLowerCase() === 'esport' && seg[1] === 'connexion';
+    const esportPage = !base && seg[0]?.toLowerCase() === 'esport' && (seg.length === 1 || (seg.length === 2 && seg[1] === 'connexion'));
+    // Le cookie de session est limité à « /Esport » (majuscule) : les autres écritures y sont renvoyées.
+    if (esportPage && (seg[0] !== 'Esport' || seg.length === 2)) {
+      return send(res, 302, 'text/plain', '', { Location: '/Esport' + new URL(req.url, 'http://x').search, 'Cache-Control': 'no-store' });
+    }
+    const esportLogin = esportPage && (!alerts.isSignedIn(readSession(req)) || new URL(req.url, 'http://x').searchParams.has('mode'));
+    if (esportPage && !esportLogin) {
+      return send(res, 200, 'text/html; charset=utf-8', esportWeb.page(SS, escH), { 'Cache-Control': 'no-store', 'Content-Security-Policy': CONFIG_CSP });
+    }
     if (esportLogin || (!base && seg.length === 2 && seg[0] === 'alerte' && seg[1] === 'connexion')) {
       const fields = { NAME: escH(SS.name), REVISION: alertsAccountRevision };
       const invite = discordInvite(SS);
@@ -2155,7 +2160,7 @@ async function handler(req, res) {
       const result = await alerts.action(body, session);
       // Les sessions créées avant la protection de /alerte avaient uniquement le cookie de l’API.
       const promote = body?.action === 'read' && body.resume === true && result.account;
-      return json(res, result, promote ? { 'Set-Cookie': sessionCookie(req, session, '/alerte') } : undefined);
+      return json(res, result, promote ? { 'Set-Cookie': ['/alerte', '/Esport'].map(path => sessionCookie(req, session, path)) } : undefined);
     }
     if (!base && seg.length === 3 && seg[0] === 'api' && seg[1] === 'alerts' && seg[2] === 'account') {
       if (req.method !== 'POST') return send(res, 405, 'text/plain; charset=utf-8', 'Méthode non autorisée', { Allow: 'POST' });
@@ -2165,7 +2170,7 @@ async function handler(req, res) {
       const currentSession = readSession(req);
       const { session, ...result } = await alerts.accountAction(body, currentSession, store.ipOf(req));
       if (result.ok) result.alerts = await alerts.action({ action: 'read', token: body.token }, session ?? currentSession);
-      const cookies = session === undefined ? undefined : { 'Set-Cookie': ['/api/alerts', '/alerte'].map(path => sessionCookie(req, session, path)) };
+      const cookies = session === undefined ? undefined : { 'Set-Cookie': ['/api/alerts', '/alerte', '/Esport'].map(path => sessionCookie(req, session, path)) };
       return json(res, result, cookies);
     }
     if (!base && seg.length === 3 && seg[0] === 'api' && seg[1] === 'alerts' && seg[2] === 'stremio') {

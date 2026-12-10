@@ -95,7 +95,7 @@ const LOGIN_TEXTS = [
     '<h2>Tes équipes, en direct.</h2><p>Choisis tes tournois et tes casteurs, puis retrouve chaque match dans Stremio.</p>'],
   ['aria-label="Compte Alertes"', 'aria-label="Compte Esport"'],
   ['Connecte-toi à ton compte Alertes.', 'Un seul compte pour Esport et les alertes.'],
-  ['/alerte/connexion', '/Esport/connexion'],
+  ['/alerte/connexion', '/Esport'],
   ['href="/alerte">Accéder à mes alertes', 'href="/Esport">Accéder à Esport'],
 ];
 const loginPage = source => LOGIN_TEXTS.reduce((out, [from, to]) => out.replaceAll(from, () => to), source);

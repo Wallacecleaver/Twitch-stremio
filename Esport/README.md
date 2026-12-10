@@ -14,7 +14,7 @@ Le panneau **Sources de calendrier** montre l’état de chaque source et la dat
 
 `https://<ton-serveur>/Esport` permet à chacun de composer son propre addon Esport, séparé du manifest TwitchIO :
 
-1. Connexion sur `/Esport/connexion` (les mêmes comptes que la page Alertes).
+1. Connexion directement sur `/Esport` (les mêmes comptes que la page Alertes).
 2. Dans **Paramètres**, coller le lien (ou l’identifiant) de son manifest TwitchIO et le mot de passe du profil. Les lives suivent les réglages vidéo de ce profil.
 3. Choisir un jeu, un tournoi, puis ses équipes (celles du tournoi). Les casteurs de l’équipe sont cochés d’office, on peut en retirer ou en ajouter.
 4. **Générer mon manifest** (`/e/<clé>/manifest.json`).

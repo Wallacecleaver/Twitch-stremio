@@ -119,7 +119,7 @@ const teamsCache = new Map();
 async function api(path, body) {
   const res = await fetch('/api/alerts/esport' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
   const out = await res.json();
-  if (out.signedOut) { location.replace('/Esport/connexion'); throw new Error(out.error); }
+  if (out.signedOut) { location.replace('/Esport'); throw new Error(out.error); }
   return out;
 }
 
@@ -308,7 +308,7 @@ $('logout').onclick = async () => {
   let token = '';
   try { token = JSON.parse(localStorage.getItem('twitchio-alerts'))?.token || ''; } catch { /* Stockage indisponible. */ }
   await fetch('/api/alerts/account', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'logout', token: token || crypto.randomUUID() }) });
-  location.replace('/Esport/connexion');
+  location.replace('/Esport');
 };
 
 (async () => {
