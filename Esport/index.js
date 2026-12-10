@@ -113,7 +113,7 @@ function readParts(ticket, base) {
   return null;
 }
 
-async function route(seg, { req, res, profile, base, origin, maintenance, send, json, twitchVideo }) {
+async function route(seg, { req, res, profile, base, origin, maintenance, send, json, twitchVideo, settings }) {
   const [resource, type, filename = ''] = seg;
   const id = filename.replace(/\.json$/, '');
   const catalog = resource === 'catalog' && id.startsWith('val-');
@@ -121,7 +121,7 @@ async function route(seg, { req, res, profile, base, origin, maintenance, send, 
   const stream = resource === 'stream' && id.startsWith(PREFIX);
   if (!catalog && !meta && !stream && resource !== 'esport') return false;
 
-  const S = site.load(), cfg = base && options(S, profile);
+  const S = settings || site.load(), cfg = base && options(S, profile);
   const result = payload => {
     json(res, payload, NO_STORE);
     return true;

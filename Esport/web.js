@@ -18,6 +18,16 @@ const GAME_IDS = ['lol', 'val', 'rl', 'fn'];
 const PAGE_SIZE = 30;
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
+// La page /Esport est toujours active, avec toutes les compétitions : l'interrupteur et la sélection du dashboard
+// ne concernent que les catalogues Esport du manifest TwitchIO. Les autres réglages du dashboard restent appliqués.
+// Une seule copie par version des réglages : le cache des calendriers est lié à cet objet.
+const opened = new WeakMap();
+function settings() {
+  const S = site.load();
+  if (!opened.has(S)) opened.set(S, { ...S, enabled: true, comps: [...prefs.COMP_IDS] });
+  return opened.get(S);
+}
+
 // ---------- stockage ----------
 const accountKey = id => 'esportw:a:' + id;
 const linkKey = key => 'esportw:k:' + key;
@@ -96,24 +106,23 @@ function games(S) {
     id, name: GAMES[id].name,
     comps: prefs.COMPS.filter(c => (c.game || 'val') === id).map(c => ({
       id: c.id, name: S.compMeta[c.id]?.name || c.name, desc: S.compMeta[c.id]?.desc || c.desc, logo: S.compMeta[c.id]?.logo || '',
-      available: S.enabled && S.comps.includes(c.id),
     })),
   }));
 }
 
 async function state(account, pseudoOf) {
-  const S = site.load(), record = read(account.id);
+  const S = settings(), record = read(account.id);
   const pseudo = record.profileId ? await pseudoOf(record.profileId) : '';
   return {
-    ok: true, account: account.name, enabled: S.enabled, games: games(S), choice: record.choice || { follow: {}, casters: {}, score: false },
+    ok: true, account: account.name, games: games(S), choice: record.choice || { follow: {}, casters: {}, score: false },
     linked: pseudo ? { pseudo } : null, manifest: pseudo && record.choice ? '/e/' + record.key + '/manifest.json' : '',
   };
 }
 
 // Équipes d'une compétition : celles des éditions en cours ou à venir, sinon de la dernière édition connue.
 async function teams(comp) {
-  const S = site.load();
-  if (!S.enabled || !S.comps.includes(comp)) return { error: 'Cette compétition n’est pas activée sur le serveur.' };
+  const S = settings();
+  if (!S.comps.includes(comp)) return { error: 'Compétition inconnue.' };
   const game = COMP_GAME[comp];
   const channels = site.channelsAll(S).filter(c => (c.game || 'val') === game && !c.off);
   const suggestions = channels.filter(c => c.role !== 'Officiel').map(c => ({ login: c.login, label: c.label, lang: c.lang }));
@@ -181,7 +190,7 @@ function byKey(key, active) {
 
 // ---------- addon Stremio ----------
 function manifest(record, { site: SS, origin, version, pseudo }) {
-  const S = site.load(), cfg = cfgOf(S, record.choice);
+  const S = settings(), cfg = cfgOf(S, record.choice);
   const { GAMES } = require('./addon');
   const names = [...new Set(cfg.comps.map(id => GAMES[COMP_GAME[id]].name))];
   const genre = names.length > 1 ? [{ name: 'genre', isRequired: false, options: names }] : [];
@@ -194,7 +203,7 @@ function manifest(record, { site: SS, origin, version, pseudo }) {
     id: 'community.twitch.esport.web', version, name: SS.name + ' · Esport · ' + pseudo,
     description: 'Tes tournois, tes équipes et leurs casteurs. Modifie tes choix sur ' + origin + '/Esport.',
     logo: origin + '/logo.png?v=' + SS.logoV, types: ['movie'], resources: ['catalog', 'meta', 'stream'], idPrefixes: ['esw:'],
-    catalogs: S.enabled ? catalogs : [], behaviorHints: { configurable: true },
+    catalogs, behaviorHints: { configurable: true },
   };
 }
 
@@ -269,9 +278,9 @@ async function catalog(id, S, cfg, art, extra) {
 async function route(seg, ctx) {
   const { req, res, record, base, origin, maintenance, send, json } = ctx;
   const [resource, type, filename = ''] = seg;
-  const S = site.load(), cfg = cfgOf(S, record.choice);
+  const S = settings(), cfg = cfgOf(S, record.choice);
   // Affiches et listes de lecture des rediffusions : mêmes routes que le module Esport.
-  if (resource === 'esport') return require('./index').route(seg, { ...ctx, profile: cfg });
+  if (resource === 'esport') return require('./index').route(seg, { ...ctx, profile: cfg, settings: S });
   if (!['catalog', 'meta', 'stream'].includes(resource)) return false;
   const reply = payload => { json(res, payload, NO_STORE); return true; };
   const empty = () => reply(resource === 'catalog' ? { metas: [] } : resource === 'meta' ? { meta: null } : { streams: [] });

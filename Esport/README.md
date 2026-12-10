@@ -19,7 +19,7 @@ Le panneau **Sources de calendrier** montre l’état de chaque source et la dat
 3. Choisir un jeu, un tournoi, puis ses équipes (celles du tournoi). Les casteurs de l’équipe sont cochés d’office, on peut en retirer ou en ajouter.
 4. **Générer mon manifest** (`/e/<clé>/manifest.json`).
 
-Catalogues : direct officiel (casteurs officiels français et anglais), matchs de mes équipes, rediffusions, rediffusions de mes équipes. Les changements de choix ne demandent pas de réinstaller. Seules les compétitions activées dans le dashboard sont proposées.
+Catalogues : direct officiel (casteurs officiels français et anglais), matchs de mes équipes, rediffusions, rediffusions de mes équipes. Les changements de choix ne demandent pas de réinstaller. La page est toujours active avec toutes les compétitions, même si Esport n’est pas coché dans le dashboard (cet interrupteur concerne le manifest TwitchIO).
 
 Les casteurs d’office viennent des co-streamers par équipe du dashboard et de [`channels.js`](channels.js) (`TEAM`).
 
