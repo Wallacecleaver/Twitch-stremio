@@ -1,10 +1,10 @@
 const ESPORT_TAB=['esport','Esport',['esport','es-rl','es-val','es-lol','es-fn','es-cal']];
 const ESPORT_SUB={esport:'Vue d\u2019ensemble','es-rl':'Rocket League','es-val':'Valorant','es-lol':'League of Legends','es-fn':'Fortnite','es-cal':'Calendriers'};
 const ESPORT_GAMES=[
- ['rl','Rocket League','#2f8cff','M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1.2 4.2-1.6 4.3h3.2l-3.6 7.3.9-5.2H8.9z','RLCS, Majors, championnat du monde et Esports World Cup'],
- ['val','Valorant','#ff4655','M2.5 5.5h5l5 9.2V20L2.5 5.5zm19 0h-5l-4 7.3V20l9-14.5z','VCT EMEA, Masters et Champions, Game Changers, Esports World Cup'],
- ['lol','League of Legends','#c8aa6e','M12 2 20.5 7v10L12 22l-8.5-5V7zm0 4.2L7.3 9v6L12 17.8 16.7 15V9z','Worlds, MSI, LEC, LFL et Esports World Cup'],
- ['fn','Fortnite','#8b5cf6','M5 3h13v4.5h-8V10h6.5v4.5H10V21H5z','FNCS, championnat du monde et Esports World Cup'],
+ ['rl','Rocket League','#2f8cff','M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2.2a7.8 7.8 0 1 1 0 15.6 7.8 7.8 0 0 1 0-15.6zM13.1 6.6 8.6 13h3l-.9 4.4 4.7-6.5h-3.1z','RLCS, Majors, championnat du monde et Esports World Cup'],
+ ['val','Valorant','#ff4655','M23.792 2.152a.252.252 0 0 0-.098.083c-3.384 4.23-6.769 8.46-10.15 12.69-.107.093-.025.288.119.265 2.439.003 4.877 0 7.316.001a.66.66 0 0 0 .552-.25c.774-.967 1.55-1.934 2.324-2.903a.72.72 0 0 0 .144-.49c-.002-3.077 0-6.153-.003-9.23.016-.11-.1-.206-.204-.167zM.077 2.166c-.077.038-.074.132-.076.205.002 3.074.001 6.15.001 9.225a.679.679 0 0 0 .158.463l7.64 9.55c.12.152.308.25.505.247 2.455 0 4.91.003 7.365 0 .142.02.222-.174.116-.265C10.661 15.176 5.526 8.766.4 2.35c-.08-.094-.174-.272-.322-.184z','VCT EMEA, Masters et Champions, Game Changers, Esports World Cup'],
+ ['lol','League of Legends','#c8aa6e','m1.912 0 1.212 2.474v19.053L1.912 24h14.73l1.337-4.682H8.33V0ZM12 1.516c-.913 0-1.798.112-2.648.312v1.74a9.738 9.738 0 0 1 2.648-.368c5.267 0 9.536 4.184 9.536 9.348a9.203 9.203 0 0 1-2.3 6.086l-.273.954-.602 2.112c2.952-1.993 4.89-5.335 4.89-9.122C23.25 6.468 18.213 1.516 12 1.516Zm0 2.673c-.924 0-1.814.148-2.648.414v13.713h8.817a8.246 8.246 0 0 0 2.36-5.768c0-4.617-3.818-8.359-8.529-8.359zM2.104 7.312A10.858 10.858 0 0 0 .75 12.576c0 1.906.492 3.7 1.355 5.266z','Worlds, MSI, LEC, LFL et Esports World Cup'],
+ ['fn','Fortnite','#8b5cf6','m15.767 14.171.097-5.05H12.4V5.197h3.99L16.872 0H7.128v24l5.271-.985V14.17z','FNCS, championnat du monde et Esports World Cup'],
 ];
 
 function loadEsport({$,api,esc,toast}){
@@ -61,16 +61,21 @@ function loadEsport({$,api,esc,toast}){
   if(src){const img=document.createElement('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.src=src;box.append(img)}
  };
  const refresh=()=>{
-  for(const card of compCards())card.classList.toggle('on',card.querySelector('[data-key="on"]').checked);
-  for(const [g,label] of GAMES){
-   const cards=compCards().filter(c=>c.dataset.game===g), on=cards.filter(c=>c.classList.contains('on'));
-   const head=$('#es-head-'+g), note=head&&head.querySelector('.count');
-   if(note)note.textContent=on.length+' / '+cards.length+(on.length>1?' compétitions actives':' compétition active');
-   const gc=$('#es-g-'+g);
-   if(gc){
-    gc.querySelector('small').textContent=on.length+' / '+cards.length+' compétitions · '+chans(g).children.length+' chaîne'+(chans(g).children.length>1?'s':'');
-    gc.querySelector('.es-minis').innerHTML=cards.map(c=>tile(g,logoSrc(c),'sm').replace('es-logo ','es-logo '+(c.classList.contains('on')?'on ':''))).join('');
+  for(const card of compCards()){
+   const on=card.querySelector('[data-key="on"]').checked;
+   card.classList.toggle('on',on);
+   const st=card.querySelector('.st');st.textContent=on?'Actif':'Inactif';st.classList.toggle('on',on);
+  }
+  for(const [g] of GAMES){
+   const cards=compCards().filter(c=>c.dataset.game===g), on=cards.filter(c=>c.classList.contains('on')).length, n=chans(g).children.length;
+   const s1=on+' / '+cards.length+' compétition'+(cards.length>1?'s':''), s2=n+' chaîne'+(n>1?'s':'');
+   for(const root of [$('#es-head-'+g),$('#es-g-'+g)]){
+    if(!root)continue;
+    root.querySelector('.s-comps').textContent=s1;root.querySelector('.s-chan').textContent=s2;
+    root.classList.toggle('live',on>0);
    }
+   const gc=$('#es-g-'+g);
+   if(gc)gc.querySelector('.es-minis').innerHTML=cards.map(c=>tile(g,logoSrc(c),'sm').replace('es-logo ','es-logo '+(c.classList.contains('on')?'on ':''))).join('');
   }
  };
  // les logos qui ne chargent pas retombent sur l'icône du jeu
@@ -103,16 +108,18 @@ function loadEsport({$,api,esc,toast}){
   $('#es-admin-year').value=s.startYear;
   form.querySelectorAll('[data-es-feature]').forEach(el=>{el.checked=s.feat[el.dataset.esFeature]});
   for(const key of ['live','team','replays'])$('#es-cat-'+key).value=s.catNames[key]||'';
-  $('#es-games').innerHTML=GAMES.map(([g,label,color,,desc])=>'<button type="button" class="es-gcard" id="es-g-'+g+'" data-go="es-'+g+'" style="--g:'+color+'"><span class="top">'+tile(g,'','xl')+'<span><b>'+esc(label)+'</b><small></small></span></span><span class="es-minis"></span></button>').join('');
+  $('#es-games').innerHTML=GAMES.map(([g,label,color,,desc])=>'<button type="button" class="es-gcard" id="es-g-'+g+'" data-go="es-'+g+'" style="--g:'+color+'"><span class="wm">'+glyph(g)+'</span>'
+   +'<span class="top">'+tile(g,'','xl')+'<span class="nm"><b>'+esc(label)+'</b><small>'+esc(desc)+'</small></span></span>'
+   +'<span class="chips"><span class="chip s-comps"></span><span class="chip s-chan"></span></span><span class="es-minis"></span><span class="go">Gérer →</span></button>').join('');
   for(const [g,label,color,,desc] of GAMES){
    const list=competitions.filter(c=>(c.game||'val')===g);
    $('#es-head-'+g).style.setProperty('--g',color);
-   $('#es-head-'+g).innerHTML=tile(g,'','xl')+'<div class="txt"><h1>'+esc(label)+'</h1><p>'+esc(desc)+' · <span class="count"></span></p></div>'
+   $('#es-head-'+g).innerHTML='<span class="wm">'+glyph(g)+'</span>'+tile(g,'','xl')+'<div class="txt"><h1>'+esc(label)+'</h1><p>'+esc(desc)+'</p><div class="chips"><span class="chip s-comps"></span><span class="chip s-chan"></span></div></div>'
     +'<div class="acts"><button class="btn" type="button" data-act="all" data-game="'+g+'">Tout activer</button><button class="btn" type="button" data-act="none" data-game="'+g+'">Tout décocher</button></div>';
    $('#es-comps-'+g).innerHTML=list.map(c=>{
     const m=compMeta[c.id]||{};
     return '<article class="es-comp" data-id="'+esc(c.id)+'" data-game="'+g+'" style="--g:'+color+'"><div class="top">'+tile(g,m.logo||autoLogos[c.id],'')
-     +'<div class="ttl"><b>'+esc(c.name)+'</b><span>'+esc(c.desc||'')+'</span></div>'
+     +'<div class="ttl"><em class="st">Inactif</em><b>'+esc(c.name)+'</b><span>'+esc(c.desc||'')+'</span></div>'
      +'<span class="es-switch"><input data-key="on" type="checkbox" aria-label="Activer '+esc(c.name)+'"'+(s.comps.includes(c.id)?' checked':'')+'><i></i></span></div>'
      +'<details><summary>Personnaliser le catalogue</summary><div class="es-fields">'
      +'<label>Nom du catalogue '+input('name','Nom du catalogue',m.name,40)+'</label>'

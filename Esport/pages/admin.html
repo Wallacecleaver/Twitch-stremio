@@ -80,6 +80,49 @@
   border:1px solid var(--bd);border-radius:14px;background:color-mix(in srgb,var(--bg3) 88%,transparent);backdrop-filter:blur(10px)}
  #p-esport .es-savebar .dim{margin-right:auto}
  #p-esport .es-savebar.dirty{border-color:var(--g)}
+
+ /* ---- refonte visuelle ---- */
+ #p-esport .es-logo{background:radial-gradient(120% 120% at 18% 8%,color-mix(in srgb,var(--g) 42%,#16161a),color-mix(in srgb,var(--g) 10%,#0d0d10));border-color:color-mix(in srgb,var(--g) 45%,transparent);box-shadow:0 8px 24px -10px color-mix(in srgb,var(--g) 70%,transparent),inset 0 1px 0 rgba(255,255,255,.12)}
+ #p-esport .es-logo svg{width:56%;height:56%;fill:#fff;filter:drop-shadow(0 2px 10px color-mix(in srgb,var(--g) 80%,transparent))}
+ #p-esport .es-logo img{background:rgba(255,255,255,.07);padding:9px}
+ #p-esport .es-logo.xl{--s:76px;border-radius:20px}
+ #p-esport .chips{display:flex;gap:6px;flex-wrap:wrap}
+ #p-esport .chip{font-size:.74rem;font-weight:600;color:var(--t2);padding:3px 10px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid var(--bs)}
+ #p-esport .live .chip.s-comps{color:#fff;background:color-mix(in srgb,var(--g) 28%,transparent);border-color:color-mix(in srgb,var(--g) 55%,transparent)}
+ #p-esport .wm{position:absolute;right:-18px;top:-18px;width:190px;height:190px;pointer-events:none;opacity:.07;transform:rotate(-12deg)}
+ #p-esport .wm svg{width:100%;height:100%;fill:var(--g)}
+ #p-esport .es-gcard{position:relative;overflow:hidden;gap:14px;padding:18px;border-radius:20px;box-shadow:0 14px 40px -24px color-mix(in srgb,var(--g) 80%,transparent)}
+ #p-esport .es-gcard::before{content:"";position:absolute;inset:0;background:radial-gradient(90% 70% at 0% 0%,color-mix(in srgb,var(--g) 22%,transparent),transparent 65%);pointer-events:none}
+ #p-esport .es-gcard>*{position:relative}
+ #p-esport .es-gcard>.wm{position:absolute}
+ #p-esport .es-gcard:hover{transform:translateY(-3px);box-shadow:0 20px 46px -22px color-mix(in srgb,var(--g) 90%,transparent)}
+ #p-esport .es-gcard .nm{display:grid;gap:3px;min-width:0}
+ #p-esport .es-gcard small{font-size:.76rem;line-height:1.35}
+ #p-esport .es-gcard .go{font-size:.78rem;font-weight:600;color:var(--g);opacity:.0;transform:translateX(-4px);transition:.16s}
+ #p-esport .es-gcard:hover .go{opacity:1;transform:none}
+ #p-esport .es-ghead{position:relative;overflow:hidden;padding:24px;border-radius:22px;gap:20px;box-shadow:0 18px 50px -30px color-mix(in srgb,var(--g) 90%,transparent);
+  background:radial-gradient(80% 140% at 0% 0%,color-mix(in srgb,var(--g) 30%,transparent),transparent 60%),linear-gradient(135deg,color-mix(in srgb,var(--g) 10%,var(--bg2)),var(--bg2))}
+ #p-esport .es-ghead>*{position:relative}
+ #p-esport .es-ghead>.wm{position:absolute;right:-10px;top:-30px;width:260px;height:260px;opacity:.09}
+ #p-esport .es-ghead>*:not(.wm){z-index:1}
+ #p-esport .es-ghead h1{font-size:1.7rem;color:var(--t)}
+ #p-esport .es-ghead>.wm{z-index:0}
+ #p-esport .es-ghead .chips{margin-top:10px}
+ #p-esport .es-grid{gap:14px}
+ #p-esport .es-comp{position:relative;border-radius:20px;padding:16px;gap:12px;box-shadow:0 10px 30px -26px #000}
+ #p-esport .es-comp.on{box-shadow:0 16px 40px -26px color-mix(in srgb,var(--g) 90%,transparent)}
+ #p-esport .es-comp:hover{border-color:color-mix(in srgb,var(--g) 40%,var(--bd))}
+ #p-esport .es-comp .es-logo{--s:64px;border-radius:18px}
+ #p-esport .es-comp .ttl b{font-size:.96rem}
+ #p-esport .es-comp .st{display:inline-block;font-style:normal;font-size:.66rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:99px;margin-bottom:5px;color:var(--t3);background:rgba(255,255,255,.05)}
+ #p-esport .es-comp .st.on{color:#fff;background:color-mix(in srgb,var(--g) 35%,transparent)}
+ #p-esport .es-comp details{border-top:1px solid var(--bs);padding-top:10px}
+ #p-esport .es-sw{border-radius:16px;align-items:flex-start;min-height:74px;background:linear-gradient(160deg,rgba(255,255,255,.035),transparent),var(--bg2)}
+ #p-esport .es-sw:has(input:checked){border-color:color-mix(in srgb,var(--a) 45%,transparent)}
+ #p-esport .es-chan{border-radius:14px;transition:.16s}
+ #p-esport .es-chan:hover{border-color:color-mix(in srgb,var(--g) 40%,var(--bd))}
+ #p-esport .es-savebar{border-radius:16px;box-shadow:0 -10px 30px -20px #000}
+ #p-esport .es-block>h3{font-size:.78rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--t3);margin-bottom:6px}
  @media(max-width:620px){#p-esport .es-ghead{padding:14px}#p-esport .es-comp .top{flex-wrap:wrap}}
 </style>
 <section class="page" id="p-esport" data-view="esport">
