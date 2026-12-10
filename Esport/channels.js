@@ -30,10 +30,23 @@ const LOL = [
 LOL.forEach(c => { c.game = 'lol'; });
 // Fortnite (FNCS, championnat du monde, EWC) : la chaîne officielle ; les co-streamers se trouvent par le titre ou s'ajoutent dans le dashboard.
 const FN = [{ login: 'fortnite', label: 'Fortnite', lang: 'EN', role: 'Officiel', game: 'fn' }];
+// Rocket League : chaînes officielles et co-streamers annoncés pour le Club Kick-Off de Londres (saison 2027, décembre 2026).
+// `since` : version de la liste où la chaîne est apparue. Les listes déjà personnalisées dans le dashboard la reçoivent une fois.
 const RL = [
   { login: 'rocketleague', label: 'Rocket League', lang: 'EN', role: 'Officiel' },
   { login: 'rlesports', label: 'Rocket League Esports', lang: 'EN', role: 'Officiel' },
   { login: 'rocketbaguette', label: 'Rocket Baguette', lang: 'FR', role: 'Officiel' },
   { login: 'itachi', label: 'itachi', lang: 'FR', role: 'Co-stream' },
+  { login: 'rosdri', label: 'Rosdri', lang: 'FR', role: 'Co-stream', since: 2 },
+  { login: 'squeezie', label: 'Squeezie', lang: 'FR', role: 'Co-stream', since: 2 },
+  { login: 'fuury', label: 'Fuury', lang: 'FR', role: 'Co-stream', since: 2 },
+  { login: 'jamaicancoconut', label: 'Jamaican Coconut', lang: 'EN', role: 'Co-stream', since: 2 },
+  { login: 'retals', label: 'Retals', lang: 'EN', role: 'Co-stream', since: 2 },
+  { login: 'rhinocast', label: 'Rhinocast', lang: 'EN', role: 'Co-stream', since: 2 },
+  { login: 'chiefbeef', label: 'Chief Beef', lang: 'EN', role: 'Co-stream', since: 2 },
+  { login: 'w1llyv', label: 'W1llyv', lang: 'EN', role: 'Co-stream', since: 2 },
+  { login: 'feer', label: 'Feer', lang: 'EN', role: 'Co-stream', since: 2 },
 ].map(c => ({ ...c, game: 'rl' }));
+const VERSION = 2;
 module.exports = [...VAL, ...LOL, ...FN, ...RL];
+module.exports.VERSION = VERSION;

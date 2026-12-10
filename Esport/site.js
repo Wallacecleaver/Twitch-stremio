@@ -11,10 +11,11 @@ const DEF = {
   comps: prefs.RL_COMPS.map(c => c.id), // sélection initiale des nouveaux serveurs
   extraKeywords: [],                   // mots-clés de ligues en plus (ex. « showmatch »)
   channels: null,                      // liste de chaînes Twitch qui remplace celle par défaut : [{ login, label, lang, role }]
-  teamChannels: { KC: [{ login: 'kamet0', label: 'Kameto', lang: 'FR' }] }, // co-streamers par équipe : { CODE: [{ login, label, lang }] }
+  teamChannels: { KC: [{ login: 'kamet0', label: 'Kameto', lang: 'FR' }], M8: [{ login: 'squeezie', label: 'Squeezie', lang: 'FR' }, { login: 'gotaga', label: 'Gotaga', lang: 'FR' }] }, // co-streamers par équipe : { CODE: [{ login, label, lang }] }
   fortnite: { patterns: {}, regions: [], events: [], stats: true, logos: {}, structures: [], suggest: [{ login: 'leothecrack', label: 'Leothecrack', lang: 'FR' }] },  // Fortnite : motifs des compétitions, régions gardées, événements ajoutés à la main
   teams: null,                         // liste d'équipes proposées qui remplace celle par défaut : [{ code, name }]
   startYear: 2026,
+  channelsV: 0,                        // version de la liste de chaînes par défaut déjà proposée (voir channels.js)
 };
 const str = (v, n) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, n);
 const int = (v, a, b, d) => { const n = Math.round(Number(v)); return n >= a && n <= b ? n : d; };
@@ -27,7 +28,7 @@ function clean(o = {}) {
       upcoming: int(f.upcoming, 6, 60, D.upcoming), doneMax: int(f.doneMax, 10, 200, D.doneMax) },
     comps: Array.isArray(o.comps) ? prefs.COMP_IDS.filter(id => o.comps.includes(id)) : [...DEF.comps],
     extraKeywords: Array.isArray(o.extraKeywords) ? o.extraKeywords.map(x => str(x, 30).toLowerCase()).filter(Boolean).slice(0, 12) : [],
-    channels: null, teams: null, teamChannels: null, startYear: int(o.startYear, 2020, 2100, DEF.startYear),
+    channels: null, teams: null, teamChannels: null, startYear: int(o.startYear, 2020, 2100, DEF.startYear), channelsV: int(o.channelsV, 0, 1000, 0),
   };
   if (o.teamChannels && typeof o.teamChannels === 'object' && !Array.isArray(o.teamChannels)) {
     const t = Object.create(null);
@@ -75,8 +76,9 @@ function clean(o = {}) {
 const channelsAll = S => {
   const custom = S?.channels;
   if (!custom) return CHANNELS;
-  const games = new Set(custom.map(c => c.game));
-  return custom.concat(CHANNELS.filter(c => c.game !== 'val' && !games.has(c.game)));
+  const games = new Set(custom.map(c => c.game)), known = new Set(custom.map(c => c.game + ':' + c.login)), seen = S.channelsV || 0;
+  const added = CHANNELS.filter(c => (c.since || 0) > seen && games.has(c.game) && !known.has(c.game + ':' + c.login));
+  return custom.concat(added, CHANNELS.filter(c => c.game !== 'val' && !games.has(c.game)));
 };
 const teamChannelsOf = S => (S && S.teamChannels) || DEF.teamChannels;
 
@@ -114,6 +116,7 @@ async function save(patch) {
     }
   }
   const current = load();
+  if (Object.hasOwn(patch, 'channels')) patch = { ...patch, channelsV: CHANNELS.VERSION };
   const settings = clean({ ...current, ...patch, feat: { ...current.feat, ...patch.feat }, fortnite: { ...current.fortnite, ...patch.fortnite } });
   await store.setKey(KEY, JSON.stringify(settings));
   return load();

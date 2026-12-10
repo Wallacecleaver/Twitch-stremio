@@ -202,6 +202,23 @@ function loadEsport({$,api,esc,toast}){
     }
     list.append(li);
    }
+   const off=r.official;
+   if(off){ // calendrier officiel rocketleague.com/competitive/schedule
+    const li=document.createElement('li'), name=document.createElement('strong'), detail=document.createElement('span');
+    name.textContent='Rocket League · calendrier officiel · '+(off.error&&!off.total?'Indisponible':'Connecté');
+    detail.className='dim';
+    detail.textContent=off.total+' événements lus'+(off.checkedAt?' · lu le '+f.format(off.checkedAt):'');
+    li.append(name,detail);
+    const d=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'short',timeZone:'Europe/Paris'});
+    for(const e of off.upcoming||[]){
+     const note=document.createElement('span');
+     note.className='dim';
+     note.textContent='• '+e.name+' · '+d.format(e.start)+(e.end&&d.format(e.end)!==d.format(e.start)?' → '+d.format(e.end):'')+[e.location,e.teams?e.teams+' équipes':'',e.prize].filter(Boolean).map(x=>' · '+x).join('');
+     li.append(note);
+    }
+    if(off.error){const note=document.createElement('span');note.className='dim';note.textContent=off.error;li.append(note)}
+    list.append(li);
+   }
   }catch(e){output.textContent=e.message}
   finally{button.disabled=false}
  };

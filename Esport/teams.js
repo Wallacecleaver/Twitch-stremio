@@ -30,13 +30,27 @@ const LEC = [
   { code: 'NAVI', name: 'Natus Vincere' },
 ];
 module.exports = VAL; module.exports.LEC = LEC;
+// Rocket League : clubs partenaires du Club Championship 2027 (Europe d'abord) et équipes qualifiées pour le Kick-Off.
 module.exports.RL = [
   { code: 'KC', name: 'Karmine Corp' },
   { code: 'M8', name: 'Gentle Mates' },
   { code: 'VIT', name: 'Vitality' },
-  { code: 'FAL', name: 'Team Falcons' },
-  { code: 'NRG', name: 'NRG' },
   { code: 'NIP', name: 'Ninjas in Pyjamas' },
-  { code: 'FUR', name: 'Furia' },
+  { code: 'MCI', name: 'Manchester City' },
+  { code: 'AG', name: 'All Gamers Global' },
+  { code: 'TH', name: 'Team Heretics' },
+  { code: 'GK', name: 'Geekay Esports' },
+  { code: 'FAL', name: 'Team Falcons' },
+  { code: 'TM', name: 'Twisted Minds' },
+  { code: 'SR', name: 'Shopify Rebellion' },
+  { code: 'NRG', name: 'NRG' },
+  { code: 'GEN.G', name: 'Gen.G Mobil1 Racing' },
+  { code: 'FUT', name: 'FUT Esports' },
   { code: 'SSG', name: 'Spacestation' },
+  { code: 'FUR', name: 'Furia' },
+  { code: 'FAZE', name: 'FaZe Esports' },
+  { code: 'PWR', name: 'PWR' },
+  { code: 'WC', name: 'Wildcard' },
+  { code: 'WLV', name: 'Wolves Esports' },
+  { code: 'PNR', name: 'Pioneers' },
 ];

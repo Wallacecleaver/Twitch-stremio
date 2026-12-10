@@ -40,7 +40,7 @@ async function fetchBuf(url) {
   let buf = null;
   try {
     const u = new URL(url);
-    const hosts = /(?:^|\.)(?:riotgames\.com|riotcdn\.net|lolesports\.com|valorantesports\.com|leagueoflegends\.com|contentstack\.io|epicgames\.com|osirion\.gg|rocketleague\.blast\.tv)$/;
+    const hosts = /(?:^|\.)(?:riotgames\.com|riotcdn\.net|lolesports\.com|valorantesports\.com|leagueoflegends\.com|contentstack\.io|epicgames\.com|osirion\.gg|blast\.tv|rocketleague\.com)$/;
     if (u.protocol !== 'https:' || u.port || u.username || u.password || !hosts.test(u.hostname)) return null;
     const r = await fetch(u, { redirect: 'error', signal: AbortSignal.timeout(4000) });
     if (!r.ok || !r.body || !/^image\//i.test(r.headers.get('content-type') || '')) return null;

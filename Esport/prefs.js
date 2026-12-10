@@ -1,10 +1,10 @@
 'use strict';
 // Réglages Esport conservés dans le profil TwitchIO.
 const RL_COMPS = [
-  { id: 'rlopen', name: 'RLCS · Opens et qualifications', label: 'RLCS Opens', desc: 'Opens régionaux et qualifications de dernière chance' },
+  { id: 'rlopen', name: 'RLCS · Opens et qualifications', label: 'RLCS Opens', desc: 'Opens régionaux, tiebreakers et qualifications de dernière chance' },
   { id: 'rlmajor', name: 'RLCS · Majors', label: 'RLCS Majors', desc: 'Majors internationaux de Rocket League' },
   { id: 'rlworld', name: 'RLCS · Championnat du monde', label: 'RLCS Worlds', desc: 'Championnat du monde de Rocket League' },
-  { id: 'rlclub', name: 'RLCS · Club Championship', label: 'RLCS Club Championship', desc: 'Kick-Off, championnat des clubs et qualifications' },
+  { id: 'rlclub', name: 'RLCS · Club Championship', label: 'RLCS Club Championship', desc: 'Saison 2027 : Kick-Off de Londres, Club League régionale, Club Finale et leurs qualifications' },
   { id: 'rlewc', name: 'Rocket League · Esports World Cup', label: 'EWC (Rocket League)', desc: 'Esports World Cup et qualifications Rocket League' },
 ].map(comp => ({ ...comp, game: 'rl' }));
 const COMPS = [

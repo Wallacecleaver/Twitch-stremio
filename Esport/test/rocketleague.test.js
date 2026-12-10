@@ -26,9 +26,10 @@ test('les calendriers Rocket League isolent les catégories et lisent les flux B
   global.fetch = async value => {
     const url = new URL(value);
     called.push(url);
-    if (url.hostname === 'rocketleague.blast.tv') {
+    if (url.hostname === 'www.rocketleague.com') return new Response('<h2>Upcoming events</h2>', { status: 503 });
+    if (url.hostname === 'blast.tv') {
       const ld = { '@type': 'ItemList', itemListElement: events.map(e => ({
-        item: { '@type': 'SportsEvent', name: e.name, url: 'https://rocketleague.blast.tv/tournaments/' + e.slug },
+        item: { '@type': 'SportsEvent', name: e.name, url: 'https://blast.tv/rl/tournaments/' + e.slug },
       })) };
       return new Response('<script type="application/ld+json">' + JSON.stringify(ld) + '</script>');
     }
@@ -45,9 +46,9 @@ test('les calendriers Rocket League isolent les catégories et lisent les flux B
 
   const data = await matches({ comps: ['rlclub'], startYear: 2026 });
   assert.deepEqual(data.errors, []);
-  assert.equal(called.length, 2);
-  assert.equal(called[1].hostname, 'api.blast.tv');
-  assert.match(called[1].pathname, /club-championship-kick-off-2027\/matches$/);
+  const api = called.filter(u => u.hostname === 'api.blast.tv');
+  assert.equal(api.length, 1);
+  assert.match(api[0].pathname, /club-championship-kick-off-2027\/matches$/);
   assert(data.matches.every(m => m.game === 'rl' && m.comp === 'rlclub'));
   const by = id => data.matches.find(m => m.raw === 'rl-fixture-' + id);
   assert.equal(by('tbd'), undefined);
@@ -60,4 +61,31 @@ test('les calendriers Rocket League isolent les catégories et lisent les flux B
   assert.equal(replays(by('youtube'))[0].yt[0].id, 'fixtureAbCd');
   assert.deepEqual(replays(by('vod'))[0].parts, [{ v: '9001', s: 3908, e: 4508 }]);
   assert.deepEqual(replays(by('fake')), []);
+});
+
+test('le calendrier officiel rocketleague.com complète la liste BLAST', () => {
+  const { _test, competition } = require('../rocketleague');
+  const html = '<h2>Upcoming events</h2><a href="https://blast.tv/rl/tournaments/rlcs-club-championship-kick-off-2027"><h3>RLCS Club Championship Kick-Off 2027</h3>'
+    + '<p>24 teams • $300,000 • Copper Box Arena, London</p><p>24 teams • $300,000 • Copper Box Arena, London</p><span>DEC 09 - DEC 13 2026</span></a>'
+    + '<h2>Completed events</h2><h3>OCE Tiebreaker 2026</h3><span>OCE</span><p>2 teams • Worlds Qualification • Online</p><span>JUL 26 2026</span>'
+    + '<h3>RLCS Club Finale 2027</h3><p>16 teams • $1,000,000 • TBD</p><span>DEC 28 - JAN 03 2028</span>';
+  const off = _test.parseOfficial(html);
+  assert.deepEqual(off.map(e => [e.id, e.comp, e.section]), [
+    ['rlcs-club-championship-kick-off-2027', 'rlclub', 'upcoming'],
+    ['oce-tiebreaker-2026', 'rlopen', 'done'],
+    ['rlcs-club-finale-2027', 'rlclub', 'done'],
+  ]);
+  assert.equal(off[0].location, 'Copper Box Arena, London');
+  assert.equal(off[0].teams, 24);
+  assert.equal(new Date(off[2].start).getUTCFullYear(), 2027);
+  const blast = _test.parseList('<a href="/rl/tournaments/rlcs-club-championship-kick-off-2027"><b>RLCS Club Championship Kick-Off 2026</b></a>');
+  const merged = _test.merge(blast, off);
+  const kick = merged.find(t => t.id === 'rlcs-club-championship-kick-off-2027');
+  assert.equal(kick.guess, undefined);
+  assert.equal(kick.location, 'Copper Box Arena, London');
+  assert.match(kick.logo, /^https:\/\/assets\.blast\.tv\/images\/tournament\/rlcs-club-championship-kick-off-2027/);
+  assert.equal(merged.find(t => t.id === 'oce-tiebreaker-2026').guess, true);
+  assert.equal(competition('RLCS Club League EU 2027'), 'rlclub');
+  assert.equal(competition('RLCS 2026 Kick-Off Weekend'), 'rlclub');
+  assert.equal(competition('Esports World Cup 2027'), 'rlewc');
 });

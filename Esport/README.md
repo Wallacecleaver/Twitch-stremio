@@ -14,7 +14,13 @@ Le panneau **Sources de calendrier** montre l’état de chaque source et la dat
 
 Une nouvelle configuration sélectionne uniquement Rocket League. Le dashboard propose des cases distinctes pour les Opens et qualifications, les Majors, le Championnat du monde, le Club Championship et l’Esports World Cup. Les sélections déjà enregistrées sont conservées. Les profils qui ont choisi une liste personnalisée peuvent modifier leur sélection dans `/config`.
 
-Le calendrier [BLAST](https://rocketleague.blast.tv/tournaments) fournit les rencontres récentes et leurs liens de diffusion quand ils sont publiés. Les directs Twitch utilisent la lecture TwitchIO. Un match terminé peut proposer une rediffusion Twitch ou YouTube.
+Le calendrier [BLAST](https://blast.tv/rl/tournaments) fournit les rencontres et leurs liens de diffusion quand ils sont publiés (l'ancienne adresse rocketleague.blast.tv sert de repli). Le [calendrier officiel](https://www.rocketleague.com/competitive/schedule) de rocketleague.com complète la liste : dates, lieu, nombre d'équipes et dotation des tournois, et tournois pas encore listés par BLAST. Les tournois en cours ou à venir sont toujours lus ; les éditions terminées sont limitées par catégorie. Les logos des compétitions et des événements viennent des images officielles des tournois BLAST.
+
+La saison 2027 est le **Club Championship** : Kick-Off de Londres (9–13 décembre 2026), Club League régionale à partir de janvier 2027, puis Club Finale. Tout est rangé dans la catégorie Club Championship, avec les qualifications Kick-Off Open.
+
+Les chaînes par défaut suivent le casting du Club Kick-Off. Quand de nouvelles chaînes par défaut arrivent, une liste déjà personnalisée dans le dashboard les reçoit une seule fois ; enregistre l'onglet pour confirmer ou retire celles que tu ne veux pas.
+
+Les directs Twitch utilisent la lecture TwitchIO. Un match terminé peut proposer une rediffusion Twitch ou YouTube.
 
 ## Modifier Esport
 
@@ -22,7 +28,7 @@ Le calendrier [BLAST](https://rocketleague.blast.tv/tournaments) fournit les ren
 |---|---|
 | [`addon.js`](addon.js) | Catalogues, fiches, co-streams et sources de lecture |
 | [`valorant.js`](valorant.js), [`fortnite.js`](fortnite.js) | Calendriers Riot (Valorant et LoL) et Fortnite |
-| [`rocketleague.js`](rocketleague.js) | Calendrier BLAST et liens de diffusion des rencontres Rocket League |
+| [`rocketleague.js`](rocketleague.js) | Calendriers BLAST et rocketleague.com, logos des tournois et liens de diffusion Rocket League |
 | [`channels.js`](channels.js), [`teams.js`](teams.js) | Chaînes Twitch et équipes proposées par défaut |
 | [`site.js`](site.js), [`prefs.js`](prefs.js) | Réglages du serveur et des profils Esport |
 | [`pages/`](pages) | Onglet du dashboard et étape Esport de `/config` |

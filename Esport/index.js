@@ -82,9 +82,14 @@ async function admin(action, input) {
   if (action === 'calendar' && input !== undefined) {
     const data = await require('./addon').load(site.load(), { force: true });
     const totals = data.matches.reduce((acc, m) => { acc[m.comp] = (acc[m.comp] || 0) + 1; return acc; }, {});
-    return { totals, errors: data.errors, stale: data.stale, sources: data.sources };
+    const S = site.load(), rlOn = S.comps.some(id => prefs.COMPS.find(c => c.id === id)?.game === 'rl');
+    const official = rlOn ? await require('./rocketleague').schedule({ force: true }).catch(() => null) : null;
+    return { totals, errors: data.errors, stale: data.stale, sources: data.sources, official };
   }
-  if (action === 'logos') return { logos: await require('./valorant').logos() };
+  if (action === 'logos') {
+    const [riot, rocket] = await Promise.all([require('./valorant').logos(), require('./rocketleague').logos()].map(p => p.catch(() => ({}))));
+    return { logos: { ...riot, ...rocket } };
+  }
   if (action === 'osirion') {
     const fn = require('./fortnite');
     if (input?.action === 'test') return fn.test();

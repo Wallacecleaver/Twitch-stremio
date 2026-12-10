@@ -111,7 +111,7 @@ function matchMeta(m, cfg, S, origin) {
 const COMPS = { intl: { name: '🌍 Masters & Champions', label: 'Masters & Champions' }, emea: { name: '🇪🇺 VCT EMEA', label: 'VCT EMEA' }, ewc: { name: '🏆 Esports World Cup', label: 'Esports World Cup' }, gc: { name: '💜 Game Changers', label: 'Game Changers' }, lolw: { name: '🌍 Worlds & MSI (LoL)', label: 'Worlds & MSI', game: 'lol' }, lec: { name: '🇪🇺 LEC (LoL)', label: 'LEC', game: 'lol' }, lfl: { name: '🇫🇷 LFL (LoL)', label: 'LFL', game: 'lol' }, lolewc: { name: '🏆 Esports World Cup (LoL)', label: 'EWC (LoL)', game: 'lol' }, fnmajor: { name: '🎯 FNCS Majors et Solo (Fortnite)', label: 'FNCS Majors et Solo', game: 'fn' }, fnworld: { name: '🌍 Championnat du monde (Fortnite)', label: 'Global Championship', game: 'fn' }, fnewc: { name: '🏆 Esports World Cup (Fortnite)', label: 'EWC (Fortnite)', game: 'fn' } };
 for (const comp of RL_COMPS) COMPS[comp.id] = comp;
 const GAMES = {
-  rl: { name: 'Rocket League', host: 'https://rocketleague.blast.tv/tournaments', re: /^rocket league$/i },
+  rl: { name: 'Rocket League', host: 'https://blast.tv/rl/tournaments', re: /^rocket league$/i },
   val: { name: 'Valorant', host: 'https://valorantesports.com/fr-FR/', re: /valorant/i },
   lol: { name: 'League of Legends', host: 'https://lolesports.com/fr-FR', re: /league of legends/i },
   fn: { name: 'Fortnite', host: 'https://www.fortnite.com/competitive', re: /fortnite/i },
@@ -166,7 +166,7 @@ function eventMeta(e, cfg, S, origin, withVideos) {
   const mine = e.matches.filter(x => M.hasTeam(x, cfg.teams)).length, CMe = (S.compMeta || {})[e.comp] || {};
   const meta = {
     id: 'val:e:' + e.key, type: 'series', name: e.event.name, posterShape: 'poster', poster: url || e.event.logo || undefined, background: url, logo: ((S.compMeta || {})[e.comp] || {}).logo || e.event.logo || undefined,
-    description: [(CMe.name || (COMPS[e.comp] || {}).label) + ' · ' + dateRange(e), ...(CMe.desc ? [CMe.desc] : []), n + ' matchs · ' + (lv ? '🔴 ' + lv + ' en direct · ' : '') + done + ' terminés · ' + up + ' à venir' + (mine ? ' · ⭐ ' + mine + ' pour ton équipe' : ''), '',
+    description: [(CMe.name || (COMPS[e.comp] || {}).label) + ' · ' + dateRange(e), ...(e.event.info ? ['📍 ' + e.event.info] : []), ...(CMe.desc ? [CMe.desc] : []), n + ' matchs · ' + (lv ? '🔴 ' + lv + ' en direct · ' : '') + done + ' terminés · ' + up + ' à venir' + (mine ? ' · ⭐ ' + mine + ' pour ton équipe' : ''), '',
       ...e.stages.map(s => '• ' + s.name + ' (' + s.matches.length + ')'), '', 'Saison = phase de la compétition · épisode = un match.'].join('\n'),
     releaseInfo: String(e.year), genres: [CMe.name || (COMPS[e.comp] || {}).label || 'Valorant', (GAMES[(COMPS[e.comp] || {}).game] || GAMES.val).name],
   };
@@ -199,7 +199,7 @@ async function eventByKey(S, cfg, key) { const data = await load(S, { comps: cfg
 const up = s => String(s || '').toUpperCase();
 const TOPICS = {
   rlopen: /\b(rlcs|regional open|lcq)\b/, rlmajor: /\b(?:rlcs|rocket league)\b.*\bmajor\b|\bmajor\b.*\b(?:rlcs|rocket league)\b/,
-  rlworld: /\b(worlds|world championship|championnat du monde)\b/, rlclub: /\b(club championship|club kick off|rlcs club)\b/,
+  rlworld: /\b(worlds|world championship|championnat du monde)\b/, rlclub: /\b(club championship|club kick off|kick off|club league|club finale|rlcs club)\b/,
   rlewc: /\b(ewc|esports world cup)\b/,
   intl: /\b(masters|valorant champions|vct champions)\b/, emea: /\bvct emea\b/, gc: /\b(game changers|vct gc)\b/,
   ewc: /\b(ewc|esports world cup)\b/, lolw: /\b(worlds|msi|first stand|championnat du monde)\b/,
