@@ -194,4 +194,12 @@ async function replays(raw, game = 'val') {
   return out.sort((a, b) => (a.lang === 'FR' ? 0 : a.lang === 'EN' ? 1 : 2) - (b.lang === 'FR' ? 0 : b.lang === 'EN' ? 1 : 2));
 }
 
-module.exports = { matches, replays };
+// Logos officiels des compétitions (images des ligues Riot), pour l'onglet Esport du dashboard.
+async function logos() {
+  const out = {};
+  const add = list => { for (const l of list) if (l.image && !out[l.comp]) out[l.comp] = l.image; };
+  await Promise.all([leagues([]).then(add), lolLeagues().then(add)].map(p => p.catch(() => {})));
+  return out;
+}
+
+module.exports = { matches, replays, logos };

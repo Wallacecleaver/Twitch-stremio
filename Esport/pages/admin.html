@@ -1,83 +1,149 @@
 <style>
+ #p-esport [data-v]{display:none}
+ #p-esport[data-view="esport"] [data-v~="esport"],#p-esport[data-view="es-rl"] [data-v~="es-rl"],#p-esport[data-view="es-val"] [data-v~="es-val"],
+ #p-esport[data-view="es-lol"] [data-v~="es-lol"],#p-esport[data-view="es-fn"] [data-v~="es-fn"],#p-esport[data-view="es-cal"] [data-v~="es-cal"]{display:block}
+ #p-esport [hidden]{display:none!important}
+ #p-esport{--g:var(--a)}
  #p-esport .es-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
- #p-esport .es-fields label{display:grid;gap:4px}
+ #p-esport .es-fields label{display:grid;gap:4px;font-size:.8rem;color:var(--t2)}
  #p-esport .es-list{display:grid;gap:10px;margin:12px 0}
  #p-esport .es-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
  #p-esport .es-row>*{min-width:0}
  #p-esport .es-row>input:not([type=checkbox]){flex:1;min-width:105px}
- #p-esport .es-checks{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0}
- #p-esport .es-checks label{display:flex;gap:6px;align-items:center}
- #p-esport input:not([type=checkbox]),#p-esport select,#p-esport textarea{font:inherit;color:var(--t);background:var(--bg);border:1px solid var(--b);border-radius:8px;padding:8px}
- #p-esport input[type=checkbox]{accent-color:var(--a)}
+ #p-esport input:not([type=checkbox]),#p-esport select,#p-esport textarea{font:inherit;color:var(--t);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px}
+ #p-esport input:focus,#p-esport select:focus,#p-esport textarea:focus{outline:none;border-color:var(--g);box-shadow:0 0 0 3px color-mix(in srgb,var(--g) 22%,transparent)}
+ #p-esport input[type=checkbox]{accent-color:var(--g)}
  #p-esport textarea{width:100%;min-height:110px;resize:vertical;font-family:monospace}
  #p-esport summary{cursor:pointer}
  #p-esport button:disabled{opacity:.55}
- #p-esport form+form{margin-top:16px}
- #p-esport .es-event,#p-esport .es-session{border:1px solid var(--b);border-radius:8px;padding:12px}
- #p-esport .es-competition-group{min-width:0;border:1px solid var(--b);border-radius:8px;padding:0 12px}
- #p-esport .es-competition-group legend{padding:0 5px}
+ #p-esport details{margin-top:10px}
+ #p-esport .es-event,#p-esport .es-session{border:1px solid var(--bd);border-radius:10px;padding:12px;background:var(--bg2)}
  #p-esport .es-event>summary,#p-esport .es-session>.es-fields{margin-bottom:8px}
  #p-esport .es-health{list-style:none;padding:0}
- #p-esport .es-health li{padding:10px 0;border-bottom:1px solid var(--b)}
+ #p-esport .es-health li{padding:10px 0;border-bottom:1px solid var(--bs)}
  #p-esport .es-health li span{display:block}
+ #p-esport .es-block{margin-top:18px}
+ #p-esport .es-block>h3{font-size:.95rem;font-weight:600;margin-bottom:2px}
+ /* logos */
+ #p-esport .es-logo{--s:56px;position:relative;flex:none;width:var(--s);height:var(--s);border-radius:14px;display:grid;place-items:center;overflow:hidden;
+  background:radial-gradient(120% 120% at 20% 10%,color-mix(in srgb,var(--g) 34%,var(--bg3)),color-mix(in srgb,var(--g) 8%,var(--bg2)));border:1px solid color-mix(in srgb,var(--g) 38%,var(--bs))}
+ #p-esport .es-logo svg{width:52%;height:52%;fill:var(--g);filter:drop-shadow(0 2px 8px color-mix(in srgb,var(--g) 55%,transparent))}
+ #p-esport .es-logo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:8px;background:rgba(255,255,255,.04)}
+ #p-esport .es-logo.xl{--s:72px;border-radius:18px}
+ #p-esport .es-logo.sm{--s:30px;border-radius:9px}
+ #p-esport .es-logo.sm img{padding:4px}
+ /* vue d'ensemble */
+ #p-esport .es-switches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;margin:14px 0}
+ #p-esport .es-sw{display:flex;align-items:center;gap:12px;justify-content:space-between;background:var(--bg2);border:1px solid var(--bs);border-radius:12px;padding:12px 14px}
+ #p-esport .es-sw b{display:block;font-size:.88rem;font-weight:600}
+ #p-esport .es-sw span.dim{font-size:.76rem}
+ #p-esport .es-switch{position:relative;flex:none;width:40px;height:23px;display:inline-block}
+ #p-esport .es-switch input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;z-index:1}
+ #p-esport .es-switch i{position:absolute;inset:0;border-radius:99px;background:var(--hv);border:1px solid var(--bd);transition:.18s}
+ #p-esport .es-switch i::after{content:"";position:absolute;top:2px;left:2px;width:17px;height:17px;border-radius:50%;background:var(--t2);transition:.18s}
+ #p-esport .es-switch input:checked+i{background:var(--g);border-color:var(--g)}
+ #p-esport .es-switch input:checked+i::after{transform:translateX(17px);background:#fff}
+ #p-esport .es-switch input:focus-visible+i{box-shadow:0 0 0 3px color-mix(in srgb,var(--g) 30%,transparent)}
+ #p-esport .es-games{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;margin-top:12px}
+ #p-esport .es-gcard{--g:var(--a);text-align:left;font:inherit;color:var(--t);cursor:pointer;display:grid;gap:12px;padding:16px;border-radius:16px;border:1px solid var(--bs);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--g) 14%,var(--bg2)),var(--bg2) 60%);transition:.16s}
+ #p-esport .es-gcard:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--g) 60%,transparent)}
+ #p-esport .es-gcard .top{display:flex;gap:12px;align-items:center}
+ #p-esport .es-gcard b{display:block;font-size:1rem}
+ #p-esport .es-gcard small{color:var(--t3);font-size:.76rem}
+ #p-esport .es-minis{display:flex;gap:6px;flex-wrap:wrap}
+ #p-esport .es-minis .es-logo{opacity:.35;filter:grayscale(.6)}
+ #p-esport .es-minis .es-logo.on{opacity:1;filter:none}
+ /* page d'un jeu */
+ #p-esport .es-ghead{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:18px;margin-bottom:16px;border-radius:18px;border:1px solid color-mix(in srgb,var(--g) 30%,var(--bs));
+  background:linear-gradient(120deg,color-mix(in srgb,var(--g) 22%,var(--bg2)),var(--bg2) 70%)}
+ #p-esport .es-ghead h1{font-size:1.45rem;font-weight:700;letter-spacing:-.02em;line-height:1.2}
+ #p-esport .es-ghead p{font-size:.84rem;color:var(--t2);margin-top:2px}
+ #p-esport .es-ghead .txt{flex:1;min-width:200px}
+ #p-esport .es-ghead .acts{display:flex;gap:8px;flex-wrap:wrap}
+ #p-esport .es-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px}
+ #p-esport .es-comp{border:1px solid var(--bs);border-radius:16px;padding:14px;background:var(--bg2);display:grid;gap:10px;transition:.16s}
+ #p-esport .es-comp.on{border-color:color-mix(in srgb,var(--g) 55%,transparent);background:linear-gradient(160deg,color-mix(in srgb,var(--g) 10%,var(--bg2)),var(--bg2) 55%)}
+ #p-esport .es-comp:not(.on) .es-logo{opacity:.5;filter:grayscale(.5)}
+ #p-esport .es-comp .top{display:flex;gap:12px;align-items:center}
+ #p-esport .es-comp .ttl{flex:1;min-width:0}
+ #p-esport .es-comp .ttl b{display:block;font-size:.92rem;line-height:1.3}
+ #p-esport .es-comp .ttl span{display:block;font-size:.76rem;color:var(--t3);margin-top:2px}
+ #p-esport .es-comp details{margin:0}
+ #p-esport .es-comp summary{font-size:.8rem;color:var(--t2)}
+ #p-esport .es-comp .es-fields{margin-top:10px;grid-template-columns:1fr}
+ #p-esport .es-chan{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--bg2);border:1px solid var(--bs);border-radius:12px;padding:8px 10px}
+ #p-esport .es-chan .av{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:.85rem;color:#fff;
+  background:linear-gradient(135deg,var(--g),color-mix(in srgb,var(--g) 40%,#000))}
+ #p-esport .es-chan label{display:flex;gap:6px;align-items:center;font-size:.8rem;color:var(--t2)}
+ #p-esport .es-savebar{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;justify-content:flex-end;gap:14px;flex-wrap:wrap;margin-top:22px;padding:12px 16px;
+  border:1px solid var(--bd);border-radius:14px;background:color-mix(in srgb,var(--bg3) 88%,transparent);backdrop-filter:blur(10px)}
+ #p-esport .es-savebar .dim{margin-right:auto}
+ #p-esport .es-savebar.dirty{border-color:var(--g)}
+ @media(max-width:620px){#p-esport .es-ghead{padding:14px}#p-esport .es-comp .top{flex-wrap:wrap}}
 </style>
-<section class="page" id="p-esport">
- <section class="sec">
-  <div class="sh"><h2 class="stt">Esport</h2></div>
-  <div class="sb">
-   <p class="dim" id="es-admin-status" role="status">Chargement…</p>
-   <form id="es-admin-settings" hidden>
-    <div class="es-checks">
-     <label><input id="es-admin-enabled" type="checkbox"> Autoriser Esport sur ce serveur</label>
-     <label><input data-es-feature="live" type="checkbox"> Directs Twitch</label>
-     <label><input data-es-feature="discover" type="checkbox"> Recherche de co-streams</label>
-     <label><input data-es-feature="replays" type="checkbox"> Rediffusions</label>
-     <label><input data-es-feature="posters" type="checkbox"> Affiches générées</label>
-    </div>
-    <p class="dim">Chaque profil choisit ensuite d’ajouter Esport dans /config.</p>
-    <div class="es-fields">
+<section class="page" id="p-esport" data-view="esport">
+ <p class="dim" id="es-admin-status" role="status">Chargement…</p>
+ <form id="es-admin-settings" data-v="esport es-rl es-val es-lol es-fn" hidden>
+  <div data-v="esport">
+   <div class="hero"><div><h1>Esport</h1><p>Calendriers, directs et rediffusions des compétitions. Choisis les jeux ci-dessous : chaque jeu a sa page avec ses compétitions, leurs logos et ses chaînes Twitch.</p></div></div>
+   <div class="es-switches">
+    <div class="es-sw"><div><b>Autoriser Esport</b><span class="dim">Active le module sur ce serveur</span></div><span class="es-switch"><input id="es-admin-enabled" type="checkbox" aria-label="Autoriser Esport sur ce serveur"><i></i></span></div>
+    <div class="es-sw"><div><b>Directs Twitch</b><span class="dim">Matchs en cours avec leur chaîne</span></div><span class="es-switch"><input data-es-feature="live" type="checkbox" aria-label="Directs Twitch"><i></i></span></div>
+    <div class="es-sw"><div><b>Co-streams</b><span class="dim">Recherche de co-streams</span></div><span class="es-switch"><input data-es-feature="discover" type="checkbox" aria-label="Recherche de co-streams"><i></i></span></div>
+    <div class="es-sw"><div><b>Rediffusions</b><span class="dim">Replays des matchs terminés</span></div><span class="es-switch"><input data-es-feature="replays" type="checkbox" aria-label="Rediffusions"><i></i></span></div>
+    <div class="es-sw"><div><b>Affiches générées</b><span class="dim">Posters et vignettes aux couleurs du jeu</span></div><span class="es-switch"><input data-es-feature="posters" type="checkbox" aria-label="Affiches générées"><i></i></span></div>
+   </div>
+   <p class="dim">Chaque profil choisit ensuite d’ajouter Esport dans /config.</p>
+   <div class="es-block"><h3>Jeux</h3><div class="es-games" id="es-games"></div></div>
+   <div class="es-block">
+    <h3>Catalogues</h3>
+    <div class="es-fields" style="margin-top:8px">
      <label>Première année du calendrier <input id="es-admin-year" type="number" min="2020" max="2100" required></label>
      <label>Catalogue des directs <input id="es-cat-live" maxlength="40"></label>
      <label>Catalogue des équipes favorites <input id="es-cat-team" maxlength="40"></label>
      <label>Catalogue des rediffusions <input id="es-cat-replays" maxlength="40"></label>
     </div>
-    <h3>Compétitions</h3>
-    <div class="es-row">
-     <button class="btn" type="button" id="es-only-rl">Rocket League uniquement</button>
-     <button class="btn" type="button" id="es-no-competitions">Tout décocher</button>
-     <span id="es-selection" class="dim" role="status"></span>
+   </div>
+   <details class="es-block">
+    <summary>Réglages avancés</summary>
+    <div class="es-fields" style="margin-top:10px">
+     <label>Co-streamers par équipe <textarea id="es-admin-casters" spellcheck="false"></textarea></label>
     </div>
-    <div id="es-admin-comps" class="es-list"></div>
-    <details>
-     <summary>Chaînes Twitch</summary>
-     <div id="es-admin-channels" class="es-list"></div>
-     <button class="btn" type="button" id="es-admin-add-channel">Ajouter une chaîne</button>
-     <button class="btn" type="button" id="es-admin-reset-channels">Rétablir les chaînes par défaut</button>
-    </details>
-    <details>
-     <summary>Événements Fortnite manuels</summary>
-     <p class="dim">Les heures saisies correspondent à Paris. Tu peux associer plusieurs sessions et chaînes Twitch à un événement.</p>
-     <div id="es-admin-events" class="es-list"></div>
-     <button class="btn" id="es-add-event" type="button">Ajouter un événement</button>
-    </details>
-    <details>
-     <summary>Réglages avancés</summary>
-     <div class="es-fields">
-      <label>Co-streamers par équipe <textarea id="es-admin-casters" spellcheck="false"></textarea></label>
+    <p><button class="btn" type="button" id="es-admin-reset-channels">Rétablir les chaînes par défaut</button></p>
+   </details>
+  </div>
+
+  <div data-v="es-rl" data-game="rl"><div class="es-ghead" id="es-head-rl"></div><div class="es-grid" id="es-comps-rl"></div>
+   <section class="sec es-block"><div class="sh"><h2 class="stt">Chaînes Twitch · Rocket League</h2></div><div class="sb"><div class="es-list" id="es-ch-rl"></div><button class="btn" type="button" data-add="rl">Ajouter une chaîne</button></div></section></div>
+
+  <div data-v="es-val" data-game="val"><div class="es-ghead" id="es-head-val"></div><div class="es-grid" id="es-comps-val"></div>
+   <section class="sec es-block"><div class="sh"><h2 class="stt">Chaînes Twitch · Valorant</h2></div><div class="sb"><div class="es-list" id="es-ch-val"></div><button class="btn" type="button" data-add="val">Ajouter une chaîne</button></div></section></div>
+
+  <div data-v="es-lol" data-game="lol"><div class="es-ghead" id="es-head-lol"></div><div class="es-grid" id="es-comps-lol"></div>
+   <section class="sec es-block"><div class="sh"><h2 class="stt">Chaînes Twitch · League of Legends</h2></div><div class="sb"><div class="es-list" id="es-ch-lol"></div><button class="btn" type="button" data-add="lol">Ajouter une chaîne</button></div></section></div>
+
+  <div data-v="es-fn" data-game="fn"><div class="es-ghead" id="es-head-fn"></div><div class="es-grid" id="es-comps-fn"></div>
+   <section class="sec es-block"><div class="sh"><h2 class="stt">Chaînes Twitch · Fortnite</h2></div><div class="sb"><div class="es-list" id="es-ch-fn"></div><button class="btn" type="button" data-add="fn">Ajouter une chaîne</button></div></section>
+   <section class="sec es-block"><div class="sh"><h2 class="stt">Événements manuels</h2></div><div class="sb">
+    <p class="dim">Les heures saisies correspondent à Paris. Tu peux associer plusieurs sessions et chaînes Twitch à un événement.</p>
+    <div id="es-admin-events" class="es-list"></div>
+    <button class="btn" id="es-add-event" type="button">Ajouter un événement</button>
+    <details><summary>Structures et co-streamers Fortnite</summary>
+     <div class="es-fields" style="margin-top:10px">
       <label>Structures Fortnite <textarea id="es-admin-structures" spellcheck="false"></textarea></label>
       <label>Co-streamers Fortnite <textarea id="es-admin-suggest" spellcheck="false"></textarea></label>
      </div>
     </details>
-    <p><button type="submit" class="btn pr">Enregistrer Esport</button></p>
-   </form>
+   </div></section>
   </div>
- </section>
- <section class="sec">
-  <div class="sh"><h2 class="stt">Sources de calendrier</h2></div>
+
+  <div class="es-savebar" id="es-savebar"><span class="dim" id="es-dirty"></span><button type="submit" class="btn pr">Enregistrer Esport</button></div>
+ </form>
+
+ <section class="sec" data-v="es-fn" style="margin-top:16px">
+  <div class="sh"><h2 class="stt">Calendrier Fortnite · Osirion</h2></div>
   <div class="sb">
-   <button id="es-admin-check" class="btn" type="button">Vérifier les calendriers</button>
-   <p class="dim" id="es-admin-calendar" role="status"></p>
-   <ul id="es-calendar-sources" class="es-health"></ul>
    <form id="es-admin-osirion" class="es-row">
     <label for="es-osirion-key">Clé Osirion (Fortnite)</label>
     <input id="es-osirion-key" type="password" maxlength="512" autocomplete="off">
@@ -88,4 +154,16 @@
    <p class="dim" id="es-osirion-status" role="status"></p>
   </div>
  </section>
+
+ <div data-v="es-cal">
+  <div class="hero"><div><h1>Calendriers</h1><p>Vérifie que chaque source (Riot, BLAST, Osirion) répond et combien de matchs sont lus pour les compétitions activées.</p></div></div>
+  <section class="sec">
+   <div class="sh"><h2 class="stt">Sources de calendrier</h2></div>
+   <div class="sb">
+    <button id="es-admin-check" class="btn" type="button">Vérifier les calendriers</button>
+    <p class="dim" id="es-admin-calendar" role="status"></p>
+    <ul id="es-calendar-sources" class="es-health"></ul>
+   </div>
+  </section>
+ </div>
 </section>

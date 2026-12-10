@@ -84,6 +84,7 @@ async function admin(action, input) {
     const totals = data.matches.reduce((acc, m) => { acc[m.comp] = (acc[m.comp] || 0) + 1; return acc; }, {});
     return { totals, errors: data.errors, stale: data.stale, sources: data.sources };
   }
+  if (action === 'logos') return { logos: await require('./valorant').logos() };
   if (action === 'osirion') {
     const fn = require('./fortnite');
     if (input?.action === 'test') return fn.test();
