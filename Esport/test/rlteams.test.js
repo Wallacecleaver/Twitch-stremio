@@ -66,3 +66,29 @@ test('chaque équipe reçoit les casteurs de sa langue', () => {
   assert.ok(rlCovers(match(['TH', 'NRG']), of(['TH', 'NRG'], 'rosdri_twitch'), 'RLCS en directo'));
   assert.ok(!rlCovers(match(['TH', 'NRG']), of(['TH', 'NRG'], 'rosdri_twitch'), 'RLCS KC vs VIT'));
 });
+
+test('le mapping s’applique dès l’heure prévue, même avant que BLAST passe le match en direct', () => {
+  const { rlCovers } = require('../addon')._test;
+  const at = minutes => ({ game: 'rl', state: 'upcoming', startTime: Date.now() + minutes * 60e3, channels: [] });
+  const official = { login: 'rocketleague', role: 'Officiel' };
+  assert.ok(rlCovers(at(-10), official, 'RLCS Kick-Off'));
+  assert.ok(!rlCovers(at(60), official, 'RLCS Kick-Off'));
+});
+
+test('les rediffs Rocket League ajoutent les archives Twitch des casteurs', async t => {
+  const tw = require('../twitch');
+  const { replaysOf, replaySources } = require('../addon')._test;
+  const original = tw.archives;
+  t.after(() => { tw.archives = original; });
+  const start = Date.now() - 3 * 3600e3;
+  const vod = (id, title) => [{ id, title, start: start - 3600e3, len: 3 * 3600 }];
+  tw.archives = async login => ({
+    rocketleague: vod('1', 'RLCS Kick-Off Day 3'), rlesports: vod('2', 'RLCS Kick-Off Day 3'),
+    rosdri_twitch: vod('3', 'RLCS en directo'), kamet0: vod('4', 'just chatting'), squeezie: vod('5', 'RLCS'),
+  })[login] || [];
+  const m = { raw: 'rl-test-replay', game: 'rl', comp: 'rlclub', state: 'done', startTime: start, bestOf: 5, channels: ['rocketleague'], feed: {}, teams: [{ code: 'TH', name: 'Team Heretics' }, { code: 'KC', name: 'Karmine Corp' }] };
+  const reps = await replaysOf(m, site.clean({ enabled: true }), null);
+  assert.deepStrictEqual(reps.flatMap(r => r.parts.map(p => p.v)).sort(), ['1', '3'], 'chaîne du match et cast espagnol ; ni la secondaire, ni un hors-sujet, ni un co-streamer sans lien');
+  const shown = replaySources({ lang: 'FR' }, reps, () => 'u');
+  assert.ok(shown.some(s => s.title.includes('Rosdri')), 'le cast de la langue d’une équipe reste visible');
+});

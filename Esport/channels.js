@@ -45,6 +45,8 @@ const RL = [
   { login: 'chiefbeef_rl', label: 'Chief Beef', lang: 'EN', role: 'Co-stream', since: 3 },
   { login: 'w1llyv', label: 'W1llyv', lang: 'EN', role: 'Co-stream', since: 2 },
   { login: 'feer', label: 'Feer', lang: 'EN', role: 'Co-stream', since: 2 },
+  { login: 'rocketstreetlive', label: 'Rocket Street', lang: 'ES', role: 'Co-stream', since: 4 },
+  { login: 'raketenligalive', label: 'Raketenliga', lang: 'DE', role: 'Co-stream', since: 4 },
 ].map(c => ({ ...c, game: 'rl' }));
 // Co-streamers français et anglophones de chaque équipe, annoncés par Riot pour la LEC 2026
 // (lolesports.com/fr-FR/news/2026-lec-talent-broadcast-partners-and-co-streamers). Clé : code de l'équipe.
@@ -63,21 +65,24 @@ const LANG_CASTS = {
   rosdri_twitch: { label: 'Rosdri', lang: 'ES' },
   rocketleaguesam: { label: 'Rocket League SAM', lang: 'PT' },
   svenskaraketligan: { label: 'Svenska Raketligan', lang: 'SV' },
+  celorde: { label: 'Celorde', lang: 'PT' },
+  firewall: { label: 'Firewall', lang: 'PT' },
 };
 const cast = login => ({ login, ...LANG_CASTS[login] });
+const SAM = () => ['rocketleaguesam', 'celorde', 'firewall'].map(cast);
 // Kameto (KC), Squeezie et Gotaga (M8) viennent des réglages généraux du dashboard.
 TEAM.rl = {
   KC: [cast('rocketbaguette')],
   M8: [cast('rocketbaguette')],
   VIT: [{ login: 'fuury_off', label: 'Fuury', lang: 'FR' }, cast('rocketbaguette')],
   TH: [{ login: 'rxiirl', label: 'Rxii', lang: 'ES' }, cast('rosdri_twitch')],
-  FUR: [{ login: 'dudsmelow', label: 'Duds', lang: 'PT' }, cast('rocketleaguesam')],
-  FAZE: [cast('rocketleaguesam')],
-  PCS: [cast('rocketleaguesam')],
+  FUR: [{ login: 'dudsmelow', label: 'Duds', lang: 'PT' }, ...SAM()],
+  FAZE: SAM(),
+  PCS: SAM(),
   NIP: [cast('svenskaraketligan')],
 };
-const LANGS = ['FR', 'EN', 'ES', 'PT', 'SV'];
-const VERSION = 3;
+const LANGS = ['FR', 'EN', 'ES', 'PT', 'SV', 'DE'];
+const VERSION = 4;
 // Anciens pseudos erronés encore présents dans des réglages enregistrés. Rosdri (espagnol) n'est plus une chaîne générale.
 const FIXED = { fuury: 'fuury_off', retals: 'retalsrl', chiefbeef: 'chiefbeef_rl', rosdri: '' };
 module.exports = [...VAL, ...LOL, ...FN, ...RL];

@@ -76,7 +76,7 @@ async function load(S, { force = false, comps = S.comps } = {}) {
 const byRaw = (data, raw) => data.matches.find(m => m.raw === String(raw));
 
 // ---------- affichage ----------
-const FLAG = { FR: '🇫🇷', EN: '🇬🇧', ES: '🇪🇸', PT: '🇧🇷', SV: '🇸🇪' };
+const FLAG = { FR: '🇫🇷', EN: '🇬🇧', ES: '🇪🇸', PT: '🇧🇷', SV: '🇸🇪', DE: '🇩🇪' };
 const star = (m, cfg) => (M.hasTeam(m, cfg.teams) ? '⭐ ' : '');
 const stateLabel = m => (m.state === 'live' ? '🔴 En direct' : m.state === 'done' ? '📼 Rediffusion' : m.state === 'unknown' ? 'Statut non confirmé' : '⏳ ' + M.fmtDate(m.startTime));
 function scoreLine(m) {
@@ -268,7 +268,9 @@ function channelsFor(m, S, cfg) {
 }
 // Rocket League joue deux matchs en parallèle et ses titres de live citent rarement les équipes.
 function rlCovers(m, c, title) {
-  if (m.game !== 'rl' || m.state !== 'live') return false;
+  const now = Date.now();
+  const started = m.state === 'live' || (m.state === 'upcoming' && m.startTime <= now + 5 * 60e3 && m.startTime >= now - 2 * 3600e3);
+  if (m.game !== 'rl' || !started) return false;
   // Un casteur d'une des deux équipes, en live sur le jeu pendant le match, le commente.
   if (c.team) return true;
   if (c.role !== 'Officiel' || /\b(?:vs|versus)\b/i.test(title || '')) return false;
@@ -307,10 +309,37 @@ async function liveSources(m, cfg, S, playbackUrl, onlyMatch) {
   }));
 }
 
-// Rediffusions : vidéos officielles de chaque manche (API valorantesports.com), sinon archives des chaînes qui ont diffusé le match.
 const repCache = new Map();
-async function replaysOf(m, S) {
-  if (m.game === 'rl') return rl.replays(m);
+const RL_MAIN = ['rocketleague', 'rlesports'];
+async function rlReplays(m, S, cfg) {
+  // Seulement les chaînes officielles, les casteurs des deux équipes et ceux choisis par le spectateur.
+  let chans = channelsFor(m, S, cfg).filter(c => c.role === 'Officiel' || c.team || c.chosen);
+  const aired = (m.channels || []).filter(login => RL_MAIN.includes(login));
+  if (aired.length) chans = chans.filter(c => !RL_MAIN.includes(c.login) || aired.includes(c.login));
+  const key = m.raw + ':' + chans.map(c => c.login).sort().join(',');
+  const cached = repCache.get(key);
+  if (cached && cached.exp > Date.now()) return cached.v;
+  const official = rl.replays(m);
+  const seen = new Set(official.flatMap(r => r.parts.map(p => p.v)));
+  const from = m.startTime - 5 * 60e3, to = m.startTime + Math.max(m.duration || 0, (m.bestOf || 5) * 9 * 60) * 1000 + 20 * 60e3;
+  const teams = M.teamsOf(m).map(t => [t.name, t.code, ...(t.aliases || [])].map(M.norm).filter(x => x.length > 2));
+  const about = title => /rlcs|rocket ?league|kick-?off|\bmajor\b|\bworlds?\b|\bewc\b/i.test(title)
+    || teams.every(names => names.some(name => M.norm(title).includes(name)));
+  const res = await Promise.allSettled(chans.map(async ch => ({ ch, parts: tw.partsForWindow((await tw.archives(ch.login)).filter(a => about(a.title)), from, to) })));
+  const out = [...official];
+  for (const r of res) {
+    if (r.status !== 'fulfilled' || !r.value.parts.length || r.value.parts.some(p => seen.has(p.v))) continue;
+    const { ch, parts } = r.value;
+    out.push({ lang: ch.lang, label: ch.label, parts, yt: [], src: 'archive', team: ch.team, native: !!(ch.team || ch.home || ch.chosen) });
+  }
+  repCache.set(key, { v: out, exp: Date.now() + (out.length ? 30 * 60e3 : 3 * 60e3) });
+  if (repCache.size > 300) repCache.delete(repCache.keys().next().value);
+  return out;
+}
+
+// Rediffusions : vidéos officielles de chaque manche (API valorantesports.com), sinon archives des chaînes qui ont diffusé le match.
+async function replaysOf(m, S, cfg) {
+  if (m.game === 'rl') return rlReplays(m, S, cfg);
   const c = repCache.get(m.raw);
   if (c && c.exp > Date.now()) return c.v;
   let out = [];
@@ -328,8 +357,8 @@ const mapsLabel = (games, total) => !games || !games.length || (total === 1 && g
 function replaySources(cfg, reps, replayUrl) {
   const lang = cfg.lang === 'all' ? 'FR' : cfg.lang;
   // FR et EN uniquement (les autres langues seulement s'il n'y a rien d'autre)
-  let list = reps.filter(r => !r.lang || r.lang === 'FR' || r.lang === 'EN'); if (!list.length) list = reps;
-  list = list.filter(r => cfg.lang === 'all' || r.lang === cfg.lang || r.src === 'officiel' || !list.some(x => x.lang === cfg.lang)).sort((a, b) => (a.lang === lang ? 0 : 1) - (b.lang === lang ? 0 : 1) || (a.src === 'officiel' ? 0 : 1) - (b.src === 'officiel' ? 0 : 1));
+  let list = reps.filter(r => !r.lang || r.lang === 'FR' || r.lang === 'EN' || r.native); if (!list.length) list = reps;
+  list = list.filter(r => cfg.lang === 'all' || r.lang === cfg.lang || r.src === 'officiel' || r.native || !list.some(x => x.lang === cfg.lang)).sort((a, b) => (a.lang === lang ? 0 : 1) - (b.lang === lang ? 0 : 1) || (a.src === 'officiel' ? 0 : 1) - (b.src === 'officiel' ? 0 : 1));
   const out = [];
   for (const r of list) {
     const flag = FLAG[r.lang] || '🌐';
@@ -352,7 +381,7 @@ async function streams(id, S, cfg, { playbackUrl, replayUrl }) {
     out.push(...await liveSources(m, cfg, S, playbackUrl, onlyMatch));
     if (m.state === 'live' && m.feed?.youtube) out.push({ name: '▶️ YOUTUBE', title: 'Direct du match', ytId: m.feed.youtube });
   }
-  if (S.feat.replays && m.state === 'done') out.push(...replaySources(cfg, await replaysOf(m, S), replayUrl));
+  if (S.feat.replays && m.state === 'done') out.push(...replaySources(cfg, await replaysOf(m, S, cfg), replayUrl));
   if (!out.length) {
     if (m.state === 'done') out.push({ name: '📼 BIENTÔT\nRediffusion', title: ['Pas encore publiée.', 'Elle apparaît ici dès que', 'la vidéo est en ligne.'].join('\n'), externalUrl: m.sourceUrl || gameOf(m).host });
     else if (m.state === 'live' || m.state === 'unknown' || m.startTime < now) {
@@ -365,4 +394,4 @@ async function streams(id, S, cfg, { playbackUrl, replayUrl }) {
   return out;
 }
 
-module.exports = { reset, load, byRaw, catalogs, catalog, meta, matchMeta, streams, posterOn, eventByKey, COMPS, GAMES, _test: { rlCovers, channelsFor } };
+module.exports = { reset, load, byRaw, catalogs, catalog, meta, matchMeta, streams, posterOn, eventByKey, COMPS, GAMES, _test: { rlCovers, channelsFor, replaysOf, replaySources } };

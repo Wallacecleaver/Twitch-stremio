@@ -251,7 +251,7 @@ async function officialStreams(comp, S, cfg, playbackUrl) {
     }
   }
   const status = await tw.liveStatus([...by.keys()], AbortSignal.timeout(4500)).catch(() => ({}));
-  const flag = { FR: '🇫🇷', EN: '🇬🇧', ES: '🇪🇸', PT: '🇧🇷', SV: '🇸🇪' };
+  const flag = { FR: '🇫🇷', EN: '🇬🇧', ES: '🇪🇸', PT: '🇧🇷', SV: '🇸🇪', DE: '🇩🇪' };
   const live = [...by.values()].filter(c => status[c.login]?.live && G.re.test(status[c.login].game || ''))
     .map(c => ({ ...c, viewers: status[c.login].viewers, title: status[c.login].title }))
     .sort((a, b) => (a.role === 'Officiel' ? 0 : 1) - (b.role === 'Officiel' ? 0 : 1) || (a.lang === 'FR' ? 0 : 1) - (b.lang === 'FR' ? 0 : 1) || b.viewers - a.viewers);
