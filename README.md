@@ -113,6 +113,8 @@ La fiche d'une chaîne propose des liens vers Twitch, le catalogue du jeu en cou
 
 Par défaut, la liste regroupe les chaînes suivies de ton compte Twitch lié et les lives en français. Tu peux aussi inclure les lives populaires. Les chaînes suivies restent dans la liste lorsqu’elles sont hors ligne. Le guide affiche les lives en cours et les créneaux annoncés par Twitch lorsqu’ils sont disponibles. La lecture HLS reprend les réglages de ton profil. Garde les deux adresses privées.
 
+Pour accélérer le démarrage dans Jellyfin, tu peux saisir `TwitchIO-Jellyfin` dans le champ **User-Agent** de ton tuner M3U. TwitchIO envoie alors une seule qualité vidéo, la meilleure autorisée par ton profil.
+
 Les mêmes adresses peuvent servir à configurer une source IPTV M3U dans Polyfin. [Documentation Polyfin](https://moodiness.github.io/polyfin/docs/iptv)
 
 ## 🐳 Sur un VPS (Docker / WDook)

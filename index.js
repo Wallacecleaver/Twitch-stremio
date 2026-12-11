@@ -1339,7 +1339,7 @@ function startVariant(master, req) {
   const fps = Number(query.get('fps')) || 0, codec = query.get('codec');
   const variant = variantsOf(master).filter(v => !v.audio && (!height || v.h <= height)).sort((a, b) =>
     b.h - a.h || Number(b.codec === codec) - Number(a.codec === codec) || (fps ? Math.abs(a.fps - fps) - Math.abs(b.fps - fps) : 0) || byQuality(a, b))[0];
-  return { variant, fixed: !!height };
+  return { variant, fixed: !!height || req.headers?.['user-agent'] === jellyfin.FAST_USER_AGENT };
 }
 async function prepareLiveMaster(login, req, profile, selection, auth, master) {
   const { cfg, replay, primary } = selection;
@@ -2133,8 +2133,8 @@ async function handler(req, res) {
           '<label class="choice"><input type="checkbox" name="liste" value="' + key + '"' +
           (jellyfin.DEFAULT_LISTS.includes(key) ? ' checked' : '') + '><span class="choice-title">' + escH(label) +
           '</span><span class="choice-help">' + escH(hint) + '</span></label>').join('');
-        const fields = { NAME: escH(SS.name), COLOR: SS.color, V: SS.logoV, LISTS: lists };
-        const html = rawPage('jellyfin.html').replace(/\{\{(NAME|COLOR|V|LISTS)\}\}/g, (_, key) => fields[key]);
+        const fields = { NAME: escH(SS.name), COLOR: SS.color, V: SS.logoV, LISTS: lists, FAST_USER_AGENT: escH(jellyfin.FAST_USER_AGENT) };
+        const html = rawPage('jellyfin.html').replace(/\{\{(NAME|COLOR|V|LISTS|FAST_USER_AGENT)\}\}/g, (_, key) => fields[key]);
         return send(res, 200, 'text/html; charset=utf-8', html, { ...headers, 'Content-Security-Policy': CONFIG_CSP });
       }
       if (!base.startsWith('/u/') || seg.length !== 2 || !['playlist.m3u', 'guide.xml'].includes(seg[1])) {
