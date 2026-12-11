@@ -1865,7 +1865,8 @@ async function esportWebApi(req, action) {
     if (action === 'teams') return esportWeb.teams(new URL(req.url, 'http://x').searchParams.get('comp') || '');
     if (action === 'overview') return esportWeb.overview(new URL(req.url, 'http://x').searchParams.get('game') || '');
     const state = await esportWeb.state(account, async id => (await loadProfile(id))?.pseudo || '');
-    return { ...state, notify: esportWeb.waitingOf(account.id), reach: alerts.reach(account.id) };
+    const { displayName, avatarTheme } = account;
+    return { ...state, profile: { displayName, avatarTheme }, notify: esportWeb.waitingOf(account.id), reach: alerts.reach(account.id) };
   }
   let input;
   try { input = JSON.parse(await readBody(req, 64 * 1024)); } catch { return { error: 'Requête invalide.' }; }
