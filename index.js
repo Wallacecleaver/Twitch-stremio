@@ -1863,6 +1863,7 @@ async function esportWebApi(req, action) {
   if (tooMany(req)) return { error: 'Trop de demandes. Réessaie dans une minute.' };
   if (req.method === 'GET') {
     if (action === 'teams') return esportWeb.teams(new URL(req.url, 'http://x').searchParams.get('comp') || '');
+    if (action === 'overview') return esportWeb.overview(new URL(req.url, 'http://x').searchParams.get('game') || '');
     return esportWeb.state(account, async id => (await loadProfile(id))?.pseudo || '');
   }
   let input;

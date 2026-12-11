@@ -36,6 +36,19 @@ async function liveStatus(logins, signal) {
   return entry.promise;
 }
 
+// ----- photos de profil des chaînes (page /Esport) -----
+const avatarCache = new Map();
+async function avatars(logins, signal = AbortSignal.timeout(4000)) {
+  const list = [...new Set(logins.filter(l => LOGIN_RE.test(l)))];
+  const missing = list.filter(l => !(avatarCache.get(l)?.exp > Date.now())).slice(0, 60);
+  if (missing.length) {
+    const d = await gql('query { ' + missing.map((l, i) => 'a' + i + ': user(login: ' + JSON.stringify(l) + ') { profileImageURL(width: 70) }').join(' ') + ' }', signal);
+    missing.forEach((l, i) => avatarCache.set(l, { url: String(d['a' + i]?.profileImageURL || ''), exp: Date.now() + 6 * 3600e3 }));
+    while (avatarCache.size > 500) avatarCache.delete(avatarCache.keys().next().value);
+  }
+  return Object.fromEntries(list.map(l => [l, avatarCache.get(l)?.url || '']).filter(([, url]) => url.startsWith('https://')));
+}
+
 // ----- archives (rediffusions) d'une chaîne -----
 const arcCache = new Map();
 async function archives(login, n = 40) {
@@ -58,4 +71,4 @@ function partsForWindow(arcs, from, to) {
   return out;
 }
 
-module.exports = { LOGIN_RE, gql, liveStatus, archives, partsForWindow };
+module.exports = { LOGIN_RE, gql, liveStatus, avatars, archives, partsForWindow };

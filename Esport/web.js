@@ -121,6 +121,30 @@ async function state(account, pseudoOf) {
   };
 }
 
+// Photos Twitch des casteurs proposés : un échec laisse simplement les initiales.
+const avatarsOf = (...lists) => tw.avatars(lists.flat().map(c => c.login)).catch(() => ({}));
+
+// Visuel, état et équipes de chaque tournoi d'un jeu, pour les cartes de la page.
+async function overview(game) {
+  const S = settings();
+  if (!GAME_IDS.includes(game)) return { error: 'Jeu inconnu.' };
+  const comps = S.comps.filter(id => COMP_GAME[id] === game);
+  const data = await require('./addon').load(S, { comps });
+  const now = Date.now();
+  return {
+    ok: true, comps: Object.fromEntries(comps.flatMap(comp => {
+      const event = M.eventsOf(data.matches, comp)[0];
+      if (!event) return [];
+      const next = event.matches.find(m => m.state === 'upcoming' && m.startTime > now);
+      const crests = [...new Set(event.matches.flatMap(m => (m.solo ? [] : m.teams.map(t => t?.logo))).filter(Boolean))];
+      return [[comp, {
+        event: event.event.name, art: S.compMeta[comp]?.logo || event.event.logo || '', live: event.live,
+        next: next ? next.startTime : 0, crests: crests.slice(0, 6), more: Math.max(0, crests.length - 6),
+      }]];
+    })),
+  };
+}
+
 // Équipes d'une compétition : celles des éditions en cours ou à venir, sinon de la dernière édition connue.
 async function teams(comp) {
   const S = settings();
@@ -131,7 +155,7 @@ async function teams(comp) {
   const official = channels.filter(c => c.role === 'Officiel').map(c => ({ login: c.login, label: c.label, lang: c.lang }));
   if (game === 'fn') {
     const list = S.fortnite.structures.map(x => ({ name: x.name, code: '', logo: x.logo, casters: x.channels || [] }));
-    return { ok: true, teams: list.map(t => ({ ...t, key: teamKey(game, t) })), editions: [], suggestions, official };
+    return { ok: true, teams: list.map(t => ({ ...t, key: teamKey(game, t) })), editions: [], suggestions, official, avatars: await avatarsOf(suggestions, list.flatMap(t => t.casters)) };
   }
   const data = await require('./addon').load(S, { comps: [comp] });
   const events = M.eventsOf(data.matches, comp);
@@ -150,8 +174,9 @@ async function teams(comp) {
   // Rocket League : les équipes du circuit d'abord, par région, puis celles venues des qualifications.
   if (game === 'rl') for (const t of found.values()) t.region = rlTeams.find(t.name)?.region || '';
   const rank = t => game !== 'rl' ? 0 : t.region ? rlTeams.REGIONS.indexOf(t.region) : rlTeams.REGIONS.length;
+  const avatars = await avatarsOf(suggestions, [...found.values()].flatMap(t => t.casters));
   return {
-    ok: true, teams: [...found.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'fr')), editions: used.map(e => e.event.name).slice(0, 4),
+    ok: true, avatars, teams: [...found.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'fr')), editions: used.map(e => e.event.name).slice(0, 4),
     suggestions, official, error: data.errors.length && !data.matches.length ? 'Le calendrier de ce jeu ne répond pas pour le moment.' : '',
   };
 }
@@ -322,4 +347,4 @@ async function route(seg, ctx) {
   }
 }
 
-module.exports = { page, loginPage, state, teams, link, unlink, save, byKey, manifest, route, normalizeChoice };
+module.exports = { page, loginPage, state, teams, overview, link, unlink, save, byKey, manifest, route, normalizeChoice };
