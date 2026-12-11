@@ -2036,7 +2036,11 @@ async function profileApi(req) {
         return { ok: false, error: e.revoked ? 'Le compte Twitch doit être relié dans /config.' : 'Impossible de charger tes suivis Twitch pour le moment.' };
       }
     }
-    if (b.action === 'open') return { ok: true, pseudo: old.pseudo, cfg: old.cfg, nopw: !old.pw, session: sess };
+    if (b.action === 'open') {
+      const cfg = { ...old.cfg };
+      delete cfg.latency;
+      return { ok: true, pseudo: old.pseudo, cfg, nopw: !old.pw, session: sess };
+    }
   }
   if (!id0) {
     const S = await siteLib.load();
@@ -2047,7 +2051,7 @@ async function profileApi(req) {
   if (npw && npw.length < MIN_PW) return { ok: false, error: 'Mot de passe : ' + MIN_PW + ' caractères minimum' };
   const pseudo = cfgLib.cleanPseudo(b.pseudo);
   if (pseudo.length < 2) return { ok: false, error: 'Pseudo trop court (2 caractères minimum)' };
-  const cfg = cfgLib.normalize({ ...b.cfg, latency: b.cfg?.latency ?? old?.cfg.latency, esport: b.cfg?.esport ?? old?.cfg.esport });
+  const cfg = cfgLib.normalize({ ...b.cfg, latency: undefined, esport: b.cfg?.esport ?? old?.cfg.esport });
   if (cfg.tok && !sealLib.open(cfg.tok)) cfg.tok = '';
   if (cfg.seg === 'addon') { // vidéo relayée par ce serveur : clé d'accès obligatoire
     const ck = akeys.check(cfg.akey);
@@ -2056,6 +2060,13 @@ async function profileApi(req) {
     if (used >= ck.rec.max) return { ok: false, bad: 'akey', error: 'Cette clé est déjà utilisée par ' + used + ' profil' + (used > 1 ? 's' : '') + ' (maximum ' + ck.rec.max + ').' };
   }
   const id = id0 || crypto.randomBytes(16).toString('base64url');
+  if (id0) {
+    // L'administrateur peut avoir modifié la latence pendant la validation du profil.
+    const raw = store.peek('p:' + id0);
+    if (!raw) return { ok: false, error: 'Profil introuvable' };
+    const latency = JSON.parse(raw).cfg?.latency;
+    if (cfgLib.LATENCY.includes(latency)) cfg.latency = latency;
+  }
   await store.setKey('p:' + id, JSON.stringify({ pseudo, cfg, pw: npw ? pwHash(npw) : old.pw, maj: Date.now() })); // le code de réinitialisation (s'il y en avait un) est supprimé : à usage unique
   akeys.forget();
   store.log({ k: 'config', u: pseudo, niveau: 'INFO', reglages: summary(cfg), action: id0 ? 'modifiée' : 'créée' });

@@ -91,7 +91,7 @@ La fiche d'une chaîne propose des liens vers Twitch, le catalogue du jeu en cou
 **Qualité.**
 
 - Plafond de qualité (4K, 1440p, 1080p, 720p, 480p ou 360p) et option 60 i/s.
-- Réglage de latence par profil dans **Qualité de lecture**. **Rapide** demande des segments plus courts à Twitch et réduit l’attente des qualités vidéo. **Stable** laisse les lecteurs utiliser le flux standard. **Automatique** suit le réglage du serveur et le tuner Jellyfin.
+- Dans le dashboard, **Utilisateurs → Profils** permet de régler la latence de chaque profil enregistré. **Rapide** demande des segments plus courts à Twitch et réduit l’attente des qualités vidéo. **Stable** utilise le flux standard. **Automatique** suit le réglage du serveur et le tuner Jellyfin.
 - À l’étape **Options**, choisis un mode pour les lives jusqu’à **1080p** et un autre pour les lives **1440p / 4K**. TwitchIO sélectionne le groupe selon les qualités réellement disponibles dans les limites de ton profil. Si ton plafond est de 1080p ou moins, le formulaire affiche seulement le premier groupe.
 - Pour le **1440p ou le 4K**, active HEVC / AV1. Le 4K est disponible avec **Swap / VAFT** ou **Direct Twitch** quand Twitch fournit cette qualité et que ton lecteur la prend en charge.
 - **Mode ordinateur** : pour Stremio PC et Nuvio, avec le choix de qui télécharge la vidéo (voir [Worker Cloudflare](#-worker-cloudflare)).

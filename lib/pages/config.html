@@ -201,10 +201,9 @@ function readCfg(c,pseudo){
  for(const [tier,allowed] of Object.entries(SITE.adGroups)){
   modes[tier]=allowed.includes(c.modes?.[tier])?c.modes[tier]:tier==='hd'&&oldVodDirect?'direct':allowed.includes(former)?former:SITE.defaultModes[tier];
  }
- Object.assign(st,c,{pseudo,modes,latency:Object.hasOwn(LATENCY_LABELS,c.latency)?c.latency:'auto',vodFallback:oldVodDirect||c.vodFallback==='direct'?'direct':undefined});
+ Object.assign(st,c,{pseudo,modes,vodFallback:oldVodDirect||c.vodFallback==='direct'?'direct':undefined});
  st.esport=esportConfig.load(c.esport);
 }
-const LATENCY_LABELS={auto:'Automatique',fast:'Rapide',stable:'Stable'};
 readCfg(SITE.def,'');
 let code='',step=0,id='',fresh=false,persistent=true,result=null,busy=false,legacy=false,nopw=true,curPw='',curSess='',newPw='',newPw2='',locked=false,welcome=false,swapping=false,known=null;
 const clean=p=>String(p||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9_]/g,'').slice(0,20);
@@ -214,7 +213,7 @@ const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clea
 const allowsHigh=()=>!st.cap||st.cap>1080;
 const modeLabel=tier=>SITE.adModes[st.modes[tier]].label;
 const usesRelays=()=>st.modes.hd!=='direct'||(allowsHigh()&&st.hevc&&st.modes.high!=='direct'&&st.vodFallback!=='direct');
-const opts=()=>({cap:st.cap,fps60:st.fps60,latency:st.latency,modes:{...st.modes},vodFallback:st.vodFallback,hevc:st.hevc,tok:st.tok,fixed:st.fixed,audio:st.audio,pc:st.pc,seg:st.pc?st.seg:'auto',akey:st.pc&&st.seg==='addon'?st.akey:'',fmt:st.fmt,device:st.device,esport:st.esport});
+const opts=()=>({cap:st.cap,fps60:st.fps60,modes:{...st.modes},vodFallback:st.vodFallback,hevc:st.hevc,tok:st.tok,fixed:st.fixed,audio:st.audio,pc:st.pc,seg:st.pc?st.seg:'auto',akey:st.pc&&st.seg==='addon'?st.akey:'',fmt:st.fmt,device:st.device,esport:st.esport});
 const modeGroup=(tier,title)=>'<fieldset class="ad-modes"><legend class="lab">'+title+'</legend><div class="ad-mode-list">'+SITE.adGroups[tier].map(id=>{const m=SITE.adModes[id];const badge=tier==='hd'?'1080p max':MODEBADGE[id];return '<label class="ad-mode"><input type="radio" name="mode-'+tier+'" data-ad-tier="'+tier+'" value="'+id+'"'+(st.modes[tier]===id?' checked':'')+'><span><b>'+esc(m.label)+'</b><span class="hint">'+esc(m.detail)+'</span></span><small>'+esc(badge)+'</small></label>'}).join('')+'</div></fieldset>';
 const modePicker=()=>modeGroup('hd','Lives jusqu’à 1080p')+(allowsHigh()?modeGroup('high','Lives en 1440p / 4K')+'<span class="hint">TwitchIO choisit le groupe selon les qualités disponibles et ton plafond. Active HEVC / AV1 à l’étape Compte pour accéder aux hautes qualités.</span>':'');
 const api=(u,b)=>fetch(u,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{}).then(r=>r.json());
@@ -248,7 +247,6 @@ function body(){
  }
  if(step===1)h='<h1>Qualité de lecture</h1><p class="sub">Ces réglages décident de l\'image que Stremio reçoit : plus c\'est haut, plus c\'est beau, mais plus ta connexion et ton appareil doivent suivre.</p><div class="grid"><div class="row"><span class="lab">Qualité maximale</span><div class="seg" id="cap">'+CAPS.map(([v,l])=>'<button data-v="'+v+'" aria-pressed="'+(st.cap===v)+'" class="'+(st.cap===v?'on':'')+'">'+l+'</button>').join('')+'</div><span class="hint">C\'est un plafond : l\'addon ne proposera jamais mieux. « Maximum » = la meilleure qualité disponible. Si ça saccade ou si ta connexion est lente, descends à 720p ou 480p.</span></div>'
   +sw('fps60','Autoriser le 60 images/s','Le 60 i/s rend les mouvements plus fluides (jeux, sport) mais pèse plus lourd. Coupe-le sur un vieux PC ou une connexion faible : tu auras du 30 i/s, plus léger.')
-  +'<div class="row"><label class="lab" for="latency">Latence du direct</label><select id="latency">'+Object.entries(LATENCY_LABELS).map(([v,l])=>'<option value="'+v+'"'+(st.latency===v?' selected':'')+'>'+l+'</option>').join('')+'</select><span class="hint">Rapide demande des segments plus courts et limite l’attente au lancement. Stable laisse au lecteur davantage de marge. Automatique suit les réglages du serveur et du tuner Jellyfin.</span></div>'
   +'<div class="row"><label class="lab" for="fixed">Qualités fixes proposées</label><select id="fixed">'+[0,1,2,3,4,5,6].map(n=>'<option value="'+n+'"'+(st.fixed===n?' selected':'')+'>'+(n===0?'Aucune (automatique seul)':n+' qualité'+(n>1?'s':''))+'</option>').join('')+'</select><span class="hint">Dans Stremio, chaque chaîne affiche plusieurs « sources ». La source <b>« Twitch »</b> adapte la qualité toute seule. Ici, tu choisis combien de sources à <b>qualité fixe</b> (1080p, 720p…) s\'ajoutent, pour forcer une qualité précise.</span></div></div>';
  if(step===2)h='<h1>Compte Twitch <span class="hint">· facultatif</span></h1><p class="sub">Lie ton compte pour accéder aux qualités HEVC / AV1 que Twitch te propose.</p><div class="grid">'
   +'<div class="why"><b>Pourquoi lier un compte ?</b> Certaines qualités demandent un compte connecté. L’addon utilise ton compte uniquement pour demander la vidéo.</div>'
@@ -459,7 +457,6 @@ function bind(){
  if($('#fmt')){const pv=()=>{const f=SITE.fmts.find(x=>x.id===st.fmt)||SITE.fmts[0];$('#fmtDesc').textContent=f.desc;$('#fmtPrev').innerHTML=[f.auto,f.fixed].map(o=>'<div class="pv"><b>'+esc(o.name)+'</b><span>'+esc(o.title)+'</span></div>').join('')};pv();$('#fmt').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;st.fmt=b.dataset.v;$$('#fmt button',x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)});pv()}}
  if($('#cap'))$('#cap').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;st.cap=+b.dataset.v;$$('#cap button',x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)})};
  if($('#fixed'))$('#fixed').onchange=e=>{st.fixed=+e.target.value};
- if($('#latency'))$('#latency').onchange=e=>{st.latency=e.target.value};
  if($('#seg')){const sd=()=>{$('#segDesc').textContent=SEGDESC[st.seg]||''};sd();$('#seg').onchange=e=>{st.seg=e.target.value;sd();akShow()}}
  if($('#akey')){let tm=0;$('#akey').oninput=e=>{const v=e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g,'');e.target.value=v;st.akey=v;akOk=false;clearTimeout(tm);tm=setTimeout(akCheck,350)};if(st.akey)akCheck()}
  if($('#copy'))$('#copy').onclick=async()=>{try{await navigator.clipboard.writeText($('#link').value)}catch{$('#link').select();document.execCommand('copy')}toast('Lien copié ✓')};

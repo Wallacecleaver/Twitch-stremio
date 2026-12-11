@@ -138,6 +138,7 @@ pre{background:var(--bg2);border:1px solid var(--bs);border-radius:var(--r);padd
 .ul{font-size:.82rem;color:var(--t2);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.ul b{color:var(--t);font-weight:500}
 .ch{display:flex;gap:6px;flex-wrap:wrap}.ch span{font-size:.72rem;color:var(--t2);background:var(--el);border:1px solid var(--bs);border-radius:99px;padding:2px 9px}
 .ua{display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--bs);padding-top:14px;margin-top:auto}.ua .btn{padding:6px 12px;font-size:.8rem}.ua .btn.dg{margin-left:auto}
+.profile-latency{display:grid;gap:8px}.profile-latency label{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;font-size:.85rem}.profile-latency select{min-width:120px}.profile-latency small{display:block;color:var(--t2)}
 </style>
 </head>
 <body>
@@ -412,7 +413,7 @@ pre{background:var(--bg2);border:1px solid var(--bs);border-radius:var(--r);padd
 <label class="opt"><span class="ot"><b>Catalogue « Lives populaires »</b><small>Affiche les lives les plus regardés dans Stremio. Coupé : le catalogue est vide, mais la recherche d'une chaîne marche toujours.</small></span><span class="tg"><input type="checkbox" data-f="catalog"><i></i></span></label>
 <label class="opt"><span class="ot"><b>Catalogue « Rediffusions »</b><small>Recherche une chaîne : ses rediffs (VOD) et temps forts s'affichent comme des saisons d'une série. Coupé : le catalogue disparaît.</small></span><span class="tg"><input type="checkbox" data-f="vods"><i></i></span></label>
 <label class="opt"><span class="ot"><b>Catalogue « Mes chaînes suivies »</b><small>Affiche dans Stremio les chaînes suivies du compte Twitch lié à chaque profil (uniquement pour ceux qui ont lié leur compte). Coupé : le catalogue disparaît.</small></span><span class="tg"><input type="checkbox" data-f="followed"><i></i></span></label>
-<label class="opt"><span class="ot"><b>Faible latence</b><small>Demande des segments plus courts à Twitch et limite l’attente des qualités vidéo au démarrage.</small></span><span class="tg"><input type="checkbox" data-f="fast"><i></i></span></label>
+<label class="opt"><span class="ot"><b>Faible latence par défaut</b><small>Demande des segments plus courts à Twitch et limite l’attente au démarrage en mode Automatique. Les modes Rapide et Stable se règlent dans Utilisateurs → Profils.</small></span><span class="tg"><input type="checkbox" data-f="fast"><i></i></span></label>
 <label class="opt"><span class="ot"><b>Journal d'activité</b><small>Enregistre les lectures, installations et configs. Coupé : seules les erreurs sont gardées (les statistiques continuent).</small></span><span class="tg"><input type="checkbox" data-f="logs"><i></i></span></label>
  </div></div>
  <div class="sec spane" data-s="lim"><div class="sh"><div class="stt"><svg viewBox="0 0 24 24"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg>Limites et performances</div></div><div class="sb"><div class="sform">
@@ -883,28 +884,50 @@ document.addEventListener('click',e=>{const u=e.target.closest('[data-u],[data-l
 for(const id of['#fl','#fk','#fu','#fq'])$(id).oninput=()=>S&&renderLogs();$('#usq').oninput=()=>S&&renderUsers();
 
 let PROF=[],usF='all';
-function renderUsers(){
- if(!S||!S.users)return;const now=Date.now(),byP=new Map(PROF.map(p=>[p.pseudo,p])),m=new Map();
- S.users.forEach(u=>m.set(u.pseudo,{...u,prof:byP.get(u.pseudo)}));
- PROF.forEach(p=>{if(!m.has(p.pseudo))m.set(p.pseudo,{pseudo:p.pseudo,n:0,inc:0,last:p.maj||0,dev:p.device,cfg:null,prof:p})});
+const latencyLabels={auto:'Automatique',fast:'Rapide',stable:'Stable'}, savingLatency=new Set();
+function renderLatency(profiles){
+ if(!profiles.length)return '';
+ return '<div class="profile-latency">'+profiles.map(p=>{
+  const device=profiles.length>1?'<small>'+esc(p.device||'Appareil non précisé')+' · '+esc(p.ref)+'</small>':'';
+  return '<label><span>Latence du direct'+device+'</span><select data-latency-ref="'+esc(p.ref)+'"'+(savingLatency.has(p.ref)?' disabled':'')+'>'+Object.entries(latencyLabels).map(([v,label])=>'<option value="'+v+'"'+((p.latency||'auto')===v?' selected':'')+'>'+label+'</option>').join('')+'</select></label>';
+ }).join('')+'</div>';
+}
+function renderUsers(force=false){
+ if(!S||!S.users||(!force&&document.activeElement?.matches('[data-latency-ref]')))return;
+ const now=Date.now(),byP=new Map(),m=new Map();
+ for(const p of PROF){if(!byP.has(p.pseudo))byP.set(p.pseudo,[]);byP.get(p.pseudo).push(p)}
+ S.users.forEach(u=>m.set(u.pseudo,{...u,profiles:byP.get(u.pseudo)||[]}));
+ PROF.forEach(p=>{if(!m.has(p.pseudo))m.set(p.pseudo,{pseudo:p.pseudo,n:0,inc:0,last:p.maj||0,dev:p.device,cfg:null,profiles:byP.get(p.pseudo)})});
  const all=[...m.values()],act=u=>u.last&&now-u.last<86400000,live=u=>u.last&&now-u.last<600000;
  $('#usSub').textContent=all.length+' personne'+(all.length>1?'s':'')+' · '+all.filter(act).length+' active'+(all.filter(act).length>1?'s':'')+' dans les dernières 24 h';
  $('#usK').innerHTML=mc('in',IP.u,'Utilisateurs',all.length,'au total')+mc('ok',IP.v,'En ligne',all.filter(live).length,'actifs depuis 10 min')+mc('pr',IP.s,'Profils protégés',PROF.filter(p=>p.pw).length+' / '+PROF.length,'mot de passe défini')+mc('wa',IP.w,'Avec incidents',all.filter(u=>u.inc).length,'à surveiller');
  const q=$('#usq').value.toLowerCase().trim(),so=$('#usS').value;
- let L=all.filter(u=>(!q||u.pseudo.includes(q)||(u.dev||'').toLowerCase().includes(q))&&(usF==='all'||(usF==='act'&&act(u))||(usF==='inc'&&u.inc)||(usF==='pro'&&u.prof)));
+ let L=all.filter(u=>(!q||u.pseudo.includes(q)||(u.dev||'').toLowerCase().includes(q)||u.profiles.some(p=>String(p.device||'').toLowerCase().includes(q)))&&(usF==='all'||(usF==='act'&&act(u))||(usF==='inc'&&u.inc)||(usF==='pro'&&u.profiles.length)));
  L.sort((a,b)=>so==='n'?b.n-a.n:so==='inc'?b.inc-a.inc:so==='az'?a.pseudo.localeCompare(b.pseudo):(b.last||0)-(a.last||0));
  const hue=t=>{let h=0;for(const c of String(t))h=(h*31+c.charCodeAt(0))%360;return 235+h%100};
  const chips=c=>c?[c.cap?'max '+c.cap+'p':'qualité max',c.fps60?'60 i/s':'30 i/s',c.relay?'relais sans pub':'sans relais',c.hevc?'1440p':'',c.pc?'mode ordinateur':'',c.audio?'audio':'',c.fixed+' fixe'+(c.fixed>1?'s':'')].filter(Boolean):['réglages par défaut'];
- $('#users').innerHTML=L.length?L.map(u=>{const pf=u.prof,st=live(u)?'on':act(u)?'rc':'';
+ $('#users').innerHTML=L.length?L.map(u=>{const pf=u.profiles.at(-1),st=live(u)?'on':act(u)?'rc':'';
   return '<div class="uc"><div class="uh"><div class="av" style="background:linear-gradient(135deg,hsl('+hue(u.pseudo)+' 62% 46%),hsl('+(hue(u.pseudo)+28)+' 62% 34%))">'+esc(u.pseudo.slice(0,1).toUpperCase())+'<i class="'+st+'"></i></div><div><b>'+esc(u.pseudo)+'</b><span>'+esc(u.dev||'appareil non précisé')+'</span></div><div class="ub">'+(pf?'<span class="pill '+(pf.pw?'ok':'wa')+'">'+(pf.pw?'mot de passe':'sans mot de passe')+'</span>':'<span class="pill">lien simple</span>')+(pf&&pf.compte?'<span class="pill in">compte lié</span>':'')+'</div></div>'+
   '<div class="us"><div><b>'+n(u.n)+'</b><span>Lectures</span></div><div><b>'+(u.inc?'<span style="color:var(--wa)">'+n(u.inc)+'</span>':'0')+'</b><span>Incidents</span></div><div><b>'+(u.last?ago(u.last).replace('il y a ',''):'–')+'</b><span>Activité</span></div></div>'+
   '<div class="ul"><span>Dernière chaîne : <b>'+esc(u.ch||'–')+'</b></span>'+(pf&&pf.maj?'<span>Profil modifié le '+new Date(pf.maj).toLocaleDateString('fr-FR')+'</span>':'')+'</div>'+
   '<div class="ch">'+chips(u.cfg).map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>'+
+  renderLatency(u.profiles)+
   '<div class="ua"><button class="btn" data-log="'+esc(u.pseudo)+'" type="button">Voir le journal</button>'+(pf?'<button class="btn" data-pf="reset" data-r="'+pf.ref+'" type="button"'+(pf.pw?'':' disabled')+'>Réinitialiser le mdp</button><button class="btn dg" data-pf="delete" data-r="'+pf.ref+'" type="button">Supprimer</button>':'')+'</div></div>'}).join(''):'<div class="empty" style="grid-column:1/-1">Aucun utilisateur ne correspond. Les pseudos apparaissent dès qu\'une personne installe son lien depuis <a href="/config" style="color:var(--a)">/config</a>.</div>'}
 $('#usF').onclick=e=>{const b=e.target.closest('button');if(!b)return;usF=b.dataset.f;$$('#usF button').forEach(x=>x.classList.toggle('on',x===b));renderUsers()};
 $('#usS').onchange=renderUsers;
 async function loadProf(){try{const r=await api('profiles');PROF=r.profils||[];renderUsers()}catch(e){}}
 $('#pfRef').onclick=loadProf;
+$('#users').onchange=async e=>{
+ const field=e.target.closest('[data-latency-ref]');if(!field)return;
+ const ref=field.dataset.latencyRef;if(savingLatency.has(ref))return;
+ savingLatency.add(ref);field.disabled=true;
+ try{
+  const r=await api('profiles',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref,action:'latency',latency:field.value})});
+  if(!r.ok)throw new Error(r.error||'Impossible de modifier la latence.');
+  const profile=PROF.find(p=>p.ref===ref);if(profile)Object.assign(profile,{latency:r.latency,maj:r.maj});
+  toast('Mode '+latencyLabels[r.latency].toLowerCase()+' enregistré');
+ }catch(error){toast(error.message,1)}finally{savingLatency.delete(ref);renderUsers(true)}
+};
 $('#users').onclick=async e=>{const b=e.target.closest('[data-pf]');if(!b)return;const del=b.dataset.pf==='delete',t0=del?'Supprimer':'Réinitialiser le mdp';
  if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent=del?'Confirmer la suppression':'Confirmer';setTimeout(()=>{if(b.isConnected){b.dataset.sure='';b.textContent=t0}},4000);return}
  b.disabled=true;const rr=await api('profiles',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref:b.dataset.r,action:b.dataset.pf})});toast(del?'Profil supprimé':'Mot de passe réinitialisé');if(!del&&rr&&rr.code)prompt('Code de réinitialisation à usage unique pour '+(rr.pseudo||'ce profil')+' (valable 24 h, affiché une seule fois). Donne-le à la personne : elle le tape à la place du mot de passe, puis en choisit un nouveau.',rr.code);loadProf();load()};
