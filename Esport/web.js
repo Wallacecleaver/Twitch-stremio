@@ -139,6 +139,8 @@ async function overview(game) {
       const crests = [...new Set(event.matches.flatMap(m => (m.solo ? [] : m.teams.map(t => t?.logo))).filter(Boolean))];
       return [[comp, {
         event: event.event.name, art: S.compMeta[comp]?.logo || event.event.logo || '', live: event.live,
+        // Pour classer les cartes : en direct, puis à venir, puis terminé.
+        rank: event.live ? 0 : event.matches.some(m => m.state === 'upcoming') ? 1 : 2, when: event.focus,
         next: next ? next.startTime : 0, crests: crests.slice(0, 6), more: Math.max(0, crests.length - 6),
       }]];
     })),

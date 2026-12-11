@@ -248,9 +248,16 @@ function compCard(c) {
   return setPressed(button, c.id === comp);
 }
 
+// En direct, puis les prochains (le plus proche d'abord), puis les terminés (le plus récent d'abord), puis sans calendrier.
+function byDate(comps) {
+  const o = overviews.get(game) || {};
+  const rank = c => o[c.id]?.rank ?? 3;
+  return [...comps].sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? -1 : 1) * ((o[a.id]?.when || 0) - (o[b.id]?.when || 0)));
+}
+
 function renderComps() {
   $('comps-section').hidden = !game;
-  if (game) $('comps').replaceChildren(...compsOf(game).map(compCard));
+  if (game) $('comps').replaceChildren(...byDate(compsOf(game)).map(compCard));
 }
 
 async function openComp(id) {
