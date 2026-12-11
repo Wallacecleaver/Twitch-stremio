@@ -88,6 +88,8 @@ La fiche d'une chaîne propose des liens vers Twitch, le catalogue du jeu en cou
 
 **Les sources.** Pour chaque live, Stremio liste une source *Auto*, des qualités fixes (de 0 à 6 selon ton réglage) et *Audio seul*. Le nom indique la qualité, les images par seconde et si le flux est **sans pub** ou officiel. La présentation se choisit à l'étape *Affichage* : **Classique**, **Compact** (une ligne par source, idéal sur TV ou téléphone), **Détaillé** (spectateurs et jeu en cours) ou **Sans emoji**.
 
+Avec un profil enregistré, la source **TwitchIO · Rembobinage** ouvre une version légère du direct et garde jusqu’à cinq minutes d’historique à partir du démarrage. La navigation dans cet historique dépend du lecteur Stremio utilisé.
+
 **Qualité.**
 
 - Plafond de qualité (4K, 1440p, 1080p, 720p, 480p ou 360p) et option 60 i/s.
@@ -105,6 +107,10 @@ La fiche d'une chaîne propose des liens vers Twitch, le catalogue du jeu en cou
 | Les deux | **Désactivé (Direct Twitch)** | Lit le flux Twitch sans blocage publicitaire. |
 
 **Ton profil.** Les réglages sont dans le lien d'installation : pas de compte obligatoire. Un profil enregistré (`/u/<id>`, protégé par mot de passe) permet de retrouver et modifier ses réglages plus tard.
+
+## Dans le navigateur
+
+Dans la configuration TwitchIO, ouvre **Regarder un live**. Avec ton profil enregistré, saisis le pseudo ou le lien Twitch de la chaîne. Le lecteur démarre en sourdine et propose un curseur pour remonter jusqu’à cinq minutes dans le direct, ainsi qu’un bouton **Revenir au direct**.
 
 ## Dans Jellyfin
 

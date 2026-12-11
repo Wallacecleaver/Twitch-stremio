@@ -1,0 +1,16 @@
+<section class="live-preview" id="live-preview" aria-labelledby="live-preview-title" hidden>
+  <video id="live-video" controls muted playsinline aria-label="Direct Twitch"></video>
+  <div>
+    <h3 id="live-preview-title">Direct Twitch</h3>
+    <p class="status" id="live-status" role="status" aria-live="polite"></p>
+    <label class="live-preview-seek" for="live-seek">Revenir en arrière <span id="live-delay"></span>
+      <input id="live-seek" type="range" min="0" max="0" step="0.5" value="0" disabled>
+    </label>
+    <div class="live-preview-actions">
+      <button type="button" class="button" id="live-edge" disabled>Revenir au direct</button>
+      {{TUNER}}
+      <button type="button" class="button" id="live-close">Fermer le lecteur</button>
+    </div>
+    <p class="status">Jusqu’à 5 minutes d’historique à partir de l’ouverture du live.</p>
+  </div>
+</section>

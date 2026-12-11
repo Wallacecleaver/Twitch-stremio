@@ -1395,6 +1395,34 @@ function sendPreviewSegment(req, res, entry, headers) {
     { ...baseHeaders, 'Content-Length': end - start + 1, 'Content-Range': 'bytes ' + start + '-' + end + '/' + length });
 }
 
+const DVR_HEADERS = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' };
+const HLS_TYPE = 'application/vnd.apple.mpegurl; charset=utf-8';
+const PLAIN_TYPE = 'text/plain; charset=utf-8';
+const dvrPath = (base, login) => base + '/dvr/' + login + '.m3u8';
+
+function dvrSegment(req, res, base, token, file) {
+  const entry = liveDvr.segment(base, token, file);
+  if (!entry) return send(res, 404, PLAIN_TYPE, 'Ce segment a quitté le tampon de lecture.', DVR_HEADERS);
+  return sendPreviewSegment(req, res, entry, DVR_HEADERS);
+}
+
+async function dvrPlaylist(req, res, base, login, cfg, features) {
+  if (!LOGIN_RE.test(login)) return send(res, 400, PLAIN_TYPE, 'Nom de chaîne invalide.', DVR_HEADERS);
+  if (features.maint) return send(res, 503, PLAIN_TYPE, features.maintMsg || 'Addon en maintenance', DVR_HEADERS);
+  if (req.method === 'HEAD') return send(res, 200, HLS_TYPE, '', DVR_HEADERS);
+  try {
+    const playlist = await liveDvr.playlist(base, login, () => previewSource(login, cfg), base + '/dvr/segment');
+    return send(res, 200, HLS_TYPE, playlist, DVR_HEADERS);
+  } catch (error) {
+    return send(res, error.status || 502, PLAIN_TYPE, error.status ? error.message : 'Impossible d’ouvrir ce live pour le moment.', DVR_HEADERS);
+  }
+}
+
+function livePlayerMarkup(jellyfinMode) {
+  const tuner = jellyfinMode ? '<button type="button" class="button" id="live-copy" hidden>Copier le tuner DVR</button>' : '';
+  return rawPage('live-player.html').replace('{{TUNER}}', tuner);
+}
+
 function singleVariantMaster(text, url) {
   const lines = text.split(/\r?\n/), out = [];
   for (let i = 0; i < lines.length; i++) {
@@ -1911,7 +1939,7 @@ const ID_RE = /^[A-Za-z0-9_-]{16,40}$/;
 // Politique de sécurité de la page /config : scripts et styles de la page elle-même, polices Google Fonts, appels réseau uniquement vers l'addon.
 // (pour retirer 'unsafe-inline' des scripts : sortir le <script> de lib/pages/config.html dans un fichier .js servi par l'addon)
 const CONFIG_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
-const JELLYFIN_CSP = CONFIG_CSP.replace("script-src 'self' 'unsafe-inline'", "script-src 'self' https://cdnjs.cloudflare.com") + "; media-src 'self' blob:; worker-src 'self' blob:";
+const LIVE_PLAYER_CSP = CONFIG_CSP.replace("script-src 'self' 'unsafe-inline'", "script-src 'self' https://cdnjs.cloudflare.com") + "; media-src 'self' blob:; worker-src 'self' blob:";
 async function loadProfile(id) {
   try { const raw = await store.getKey('p:' + id); if (!raw) return null; const p = JSON.parse(raw); return { pseudo: cfgLib.cleanPseudo(p.pseudo), cfg: cfgLib.normalize(p.cfg), pw: typeof p.pw === 'string' ? p.pw : '', reset: p.reset && typeof p.reset.h === 'string' ? { h: p.reset.h, exp: Number(p.reset.exp) || 0 } : null }; } catch { return null; }
 }
@@ -2207,6 +2235,23 @@ async function handler(req, res) {
     if (['stream', 'catalog', 'p', 'manifest.json'].includes(seg[0])) store.uniq(dev);
 
     if (!seg.length) return send(res, 302, 'text/plain; charset=utf-8', '', { Location: '/config', 'Cache-Control': 'no-store' }); // accueil : redirige vers la page de configuration
+    if (!base && seg[0] === 'direct') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, PLAIN_TYPE, 'Méthode non autorisée', { ...DVR_HEADERS, Allow: 'GET, HEAD' });
+      if (seg.length === 2 && ['setup.js', 'player.js'].includes(seg[1])) {
+        return send(res, 200, 'application/javascript; charset=utf-8', rawPage(seg[1] === 'player.js' ? 'live-player.js' : 'direct.js'), { 'Cache-Control': 'no-cache' });
+      }
+      if (seg.length !== 1) return send(res, 404, PLAIN_TYPE, 'Adresse inconnue.', DVR_HEADERS);
+      if (requestUrl.pathname !== '/direct') return send(res, 302, PLAIN_TYPE, '', { ...DVR_HEADERS, Location: '/direct' + requestUrl.search });
+      const fields = { NAME: escH(SS.name), COLOR: SS.color, V: SS.logoV, LIVE_PLAYER: livePlayerMarkup(false) };
+      const html = rawPage('direct.html').replace(/\{\{(NAME|COLOR|V|LIVE_PLAYER)\}\}/g, (_, key) => fields[key]);
+      return send(res, 200, 'text/html; charset=utf-8', html, { ...DVR_HEADERS, 'Content-Security-Policy': LIVE_PLAYER_CSP });
+    }
+    if (base.startsWith('/u/') && seg[0] === 'dvr') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, PLAIN_TYPE, 'Méthode non autorisée', { ...DVR_HEADERS, Allow: 'GET, HEAD' });
+      if (seg.length === 4 && seg[1] === 'segment') return dvrSegment(req, res, base, seg[2], seg[3]);
+      if (seg.length === 2 && seg[1].endsWith('.m3u8')) return dvrPlaylist(req, res, base, seg[1].slice(0, -5), cfg, F);
+      return send(res, 404, PLAIN_TYPE, 'Adresse de lecture inconnue.', DVR_HEADERS);
+    }
     if (isJellyfin) {
       const headers = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' };
       const plain = 'text/plain; charset=utf-8';
@@ -2225,31 +2270,21 @@ async function handler(req, res) {
           '<label class="choice"><input type="checkbox" name="liste" value="' + key + '"' +
           (jellyfin.DEFAULT_LISTS.includes(key) ? ' checked' : '') + '><span class="choice-title">' + escH(label) +
           '</span><span class="choice-help">' + escH(hint) + '</span></label>').join('');
-        const fields = { NAME: escH(SS.name), COLOR: SS.color, V: SS.logoV, LISTS: lists, FAST_USER_AGENT: escH(jellyfin.FAST_USER_AGENT) };
-        const html = rawPage('jellyfin.html').replace(/\{\{(NAME|COLOR|V|LISTS|FAST_USER_AGENT)\}\}/g, (_, key) => fields[key]);
-        return send(res, 200, 'text/html; charset=utf-8', html, { ...headers, 'Content-Security-Policy': JELLYFIN_CSP });
+        const fields = { NAME: escH(SS.name), COLOR: SS.color, V: SS.logoV, LISTS: lists, FAST_USER_AGENT: escH(jellyfin.FAST_USER_AGENT), LIVE_PLAYER: livePlayerMarkup(true) };
+        const html = rawPage('jellyfin.html').replace(/\{\{(NAME|COLOR|V|LISTS|FAST_USER_AGENT|LIVE_PLAYER)\}\}/g, (_, key) => fields[key]);
+        return send(res, 200, 'text/html; charset=utf-8', html, { ...headers, 'Content-Security-Policy': LIVE_PLAYER_CSP });
       }
       if (base.startsWith('/u/') && seg.length === 4 && seg[1] === 'preview-segment') {
-        const entry = liveDvr.segment(base, seg[2], seg[3]);
-        if (!entry) return send(res, 404, plain, 'Ce segment a quitté le tampon de lecture.', headers);
-        return sendPreviewSegment(req, res, entry, headers);
+        return dvrSegment(req, res, base, seg[2], seg[3]);
       }
       if (base.startsWith('/u/') && seg.length === 2 && ['preview.m3u8', 'dvr.m3u'].includes(seg[1])) {
-        if (F.maint) return send(res, 503, plain, F.maintMsg || 'Addon en maintenance', headers);
         const login = requestUrl.searchParams.get('chaine') || '';
+        if (seg[1] === 'preview.m3u8') return dvrPlaylist(req, res, base, login, cfg, F);
+        if (F.maint) return send(res, 503, plain, F.maintMsg || 'Addon en maintenance', headers);
         if (!LOGIN_RE.test(login)) return send(res, 400, plain, 'Nom de chaîne invalide.', headers);
-        const type = 'application/vnd.apple.mpegurl; charset=utf-8';
-        if (req.method === 'HEAD') return send(res, 200, type, '', headers);
-        if (seg[1] === 'dvr.m3u') {
-          const stream = originOf(req) + base + '/jellyfin/preview.m3u8?chaine=' + login;
-          return send(res, 200, type, '#EXTM3U\n#EXTINF:-1 tvg-id="twitch.' + login + '",' + login + '\n' + stream + '\n', headers);
-        }
-        try {
-          const playlist = await liveDvr.playlist(base, login, () => previewSource(login, cfg), base + '/jellyfin/preview-segment');
-          return send(res, 200, type, playlist, headers);
-        } catch (error) {
-          return send(res, error.status || 502, plain, error.status ? error.message : 'Impossible d’ouvrir ce live pour le moment.', headers);
-        }
+        if (req.method === 'HEAD') return send(res, 200, HLS_TYPE, '', headers);
+        const stream = originOf(req) + dvrPath(base, login);
+        return send(res, 200, HLS_TYPE, '#EXTM3U\n#EXTINF:-1 tvg-id="twitch.' + login + '",' + login + '\n' + stream + '\n', headers);
       }
       if (!base.startsWith('/u/') || seg.length !== 2 || !['playlist.m3u', 'guide.xml'].includes(seg[1])) {
         return send(res, 404, plain, 'Adresse Jellyfin introuvable. Ouvre /jellyfin pour obtenir les liens de ton profil.', headers);
@@ -2815,6 +2850,8 @@ async function handler(req, res) {
       const vars = variantsOf(cfgLib.filterMaster(raw, cfg, true));
       const relayUrls = b ? new Set(variantsOf(absolutize(b.text, b.url)).map(v => v.url)) : null;
       const video = vars.filter(v => !v.audio && cfgLib.keepVariant(v, cfg)).sort(byQuality);
+      const dvr = base.startsWith('/u/') && video.length ? [{ name: BR + ' · Rembobinage',
+        title: 'Jusqu’à 5 min de recul\nQualité légère', url: originOf(req) + dvrPath(base, login), behaviorHints: { notWebReady: true } }] : [];
       // Affichage dans la liste des sources de Stremio : nom court à gauche, détails sur plusieurs lignes à droite.
       const sm0 = segMode(NOUA, cfg);
       logPlaybackSource(playbackRequest, req, selection, video, sm0, 200, video.length ? 'Sources proposées' : 'Aucune qualité compatible');
@@ -2843,11 +2880,11 @@ async function handler(req, res) {
       const fixed = video.slice(0, cfg.fixed).map(v => ({ ...fmtLib.render(cfg.fmt, { brand: BR, kind: 'fixed', ...dOf(v), adStatus: fixedStatus(v) }), url: fixedUrl(v) }));
       const auto = { ...fmtLib.render(cfg.fmt, { brand: BR, kind: 'auto', viewers: nb, game: gameTxt, cap: cfg.cap, adStatus: autoStatus }), url: originOf(req) + base + '/p/' + login + '.m3u8' };
       const audio = cfg.audio ? vars.filter(v => v.audio).slice(0, 1).map(v => ({ ...fmtLib.render(cfg.fmt, { brand: BR, kind: 'audio', adStatus: adStatus(false, relayUrls?.has(v.url)) }), url: replay ? fixedUrl(v) : sm0 !== 'direct' ? pcUrl(originOf(req), base, v.url, sm0) : v.url })) : [];
-      return json(res, { streams: [auto, ...fixed, ...audio] });
+      return json(res, { streams: [auto, ...fixed, ...audio, ...dvr] });
       } catch (e) { // mise en forme impossible : liste simple, pour ne jamais perdre les flux
         store.log({ k: 'erreur', u: pseudo || undefined, ou: 'mise en forme des sources', msg: e.message });
         const plain = video.slice(0, cfg.fixed).map(v => ({ name: BR + ' ' + v.name.replace(/ \(source\)/, ''), title: 'Qualité fixe\n' + fmtLib.adLabel(fixedStatus(v), false), url: fixedUrl(v) }));
-        return json(res, { streams: [{ name: 'Twitch', title: 'Qualité automatique\n' + fmtLib.adLabel(autoStatus, false), url: originOf(req) + base + '/p/' + login + '.m3u8' }, ...plain] });
+        return json(res, { streams: [{ name: 'Twitch', title: 'Qualité automatique\n' + fmtLib.adLabel(autoStatus, false), url: originOf(req) + base + '/p/' + login + '.m3u8' }, ...plain, ...dvr] });
       }
     }
     send(res, 404, 'text/html; charset=utf-8', BLANK);
