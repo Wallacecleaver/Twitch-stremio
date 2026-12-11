@@ -130,6 +130,49 @@ const seasonOf = (now = Date.now()) => { const d = new Date(now); return d.getUT
 const isPast = (event, season) => !event.live && !event.matches.some(m => m.state === 'upcoming')
   && Number(/\b(20\d\d)\b/.exec(event.event.name)?.[1] || event.year) < season;
 
+// « M'alerter quand c'est dispo » : tournois sans date attendus par chaque compte.
+const WAIT_KEY = 'esportweb:attente';
+const waiting = () => { try { return JSON.parse(store.peek(WAIT_KEY)) || {}; } catch { return {}; } };
+const waitingOf = accountId => waiting()[accountId] || [];
+async function setNotify(accountId, comp, on) {
+  if (!COMP_GAME[comp]) return { error: 'Tournoi inconnu.' };
+  const all = waiting(), list = (all[accountId] || []).filter(id => id !== comp);
+  if (on) list.push(comp);
+  if (list.length) all[accountId] = list; else delete all[accountId];
+  await store.setKey(WAIT_KEY, JSON.stringify(all));
+  return { ok: true, notify: list };
+}
+
+// Prévient dès qu'un tournoi attendu a des matchs au calendrier. Une alerte non remise sera retentée.
+let checking = false;
+async function checkNotify(send) {
+  const comps = [...new Set(Object.values(waiting()).flat())].filter(id => COMP_GAME[id]);
+  if (checking || !comps.length) return 0;
+  checking = true;
+  let sent = 0;
+  try {
+    const season = seasonOf();
+    for (const game of new Set(comps.map(id => COMP_GAME[id]))) {
+      let cards;
+      try { cards = await overview(game); } catch { continue; }
+      for (const comp of comps.filter(id => cards.comps?.[id])) {
+        const info = prefs.COMPS.find(c => c.id === comp);
+        for (const accountId of Object.keys(waiting()).filter(id => waitingOf(id).includes(comp))) {
+          const delivered = await send(accountId, {
+            title: '🏆 ' + info.name + ' est dispo',
+            body: cards.comps[comp].event + ' : le calendrier ' + season + ' est publié. Choisis tes équipes sur la page Esport.',
+            path: '/Esport', button: 'Choisir mes équipes', tag: comp,
+          });
+          if (!delivered) continue;
+          sent++;
+          await setNotify(accountId, comp, false);
+        }
+      }
+    }
+  } finally { checking = false; }
+  return sent;
+}
+
 // Visuel, état et équipes de chaque tournoi d'un jeu, pour les cartes de la page.
 async function overview(game) {
   const S = settings();
@@ -364,4 +407,4 @@ async function route(seg, ctx) {
   }
 }
 
-module.exports = { page, loginPage, state, teams, overview, link, unlink, save, byKey, manifest, route, normalizeChoice };
+module.exports = { page, loginPage, state, teams, overview, setNotify, waitingOf, checkNotify, link, unlink, save, byKey, manifest, route, normalizeChoice };

@@ -86,11 +86,11 @@ form.link { display:grid; gap:10px; max-width:460px; margin-top:12px; }
 .later .icon svg { width:28px; height:28px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
 .later .comp b { display:block; font-size:1.25rem; margin-bottom:4px; }
 .later .desc { display:block; color:var(--muted); font-size:.84rem; }
-.later .foot { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:auto; padding-top:14px; border-top:1px solid var(--line); font-size:.83rem; }
-.later .soon { color:var(--muted); }
-.later .go { padding:6px 12px; border-radius:8px; border:1px solid var(--line); background:#0d0b16; font-weight:600; white-space:nowrap; }
-.later .comp:hover .go { border-color:var(--accent); }
-.later .comp[aria-pressed=true] .go,.later .go.on { background:var(--accent); border-color:var(--accent); color:var(--ink); }
+.later .comp:hover { border-color:var(--line); }
+.later .foot { display:flex; flex-direction:column; gap:10px; margin-top:auto; padding-top:14px; border-top:1px solid var(--line); font-size:.83rem; }
+.later .foot .btn { width:100%; font-size:.85rem; }
+.later .foot .btn[aria-pressed=true] { background:var(--accent); border-color:var(--accent); color:var(--ink); }
+#notify-info { margin-top:12px; }
 .tools { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:16px 0; }
 .tools input[type=search] { max-width:280px; }
 .filters { display:flex; flex-wrap:wrap; gap:6px; }
@@ -180,7 +180,7 @@ details .chips { margin-top:10px; }
     </section>
 
     <section><h2>Ton jeu</h2><div class="games" id="games"></div></section>
-    <section id="comps-section" hidden><h2 id="comps-title">Le tournoi</h2><div class="comps" id="comps"></div><h3 id="later-title" class="later-title"></h3><div class="comps later" id="later"></div></section>
+    <section id="comps-section" hidden><h2 id="comps-title">Le tournoi</h2><div class="comps" id="comps"></div><h3 id="later-title" class="later-title"></h3><div class="comps later" id="later"></div><p class="hint" id="notify-info" role="status" hidden></p></section>
     <section id="teams-section" hidden>
       <div class="row"><h2 id="teams-title"></h2><button class="btn" id="unfollow">Ne plus suivre ce tournoi</button></div>
       <p class="hint" id="teams-info"></p>
@@ -281,18 +281,45 @@ const iconOf = id => ICONS[/ewc/.test(id) ? 'globe' : /open|qual/.test(id) ? 'op
 const HIDDEN_UNDATED = new Set(['rlworld']);
 const listed = c => !HIDDEN_UNDATED.has(c.id) || choice.follow[c.id];
 
-// Tournoi de la saison sans date publiée : on peut le suivre à l'avance.
+async function toggleNotify(id) {
+  const on = !data.notify.includes(id);
+  try {
+    const out = await api('', { action: 'notify', comp: id, on });
+    if (!out.ok) throw new Error(out.error);
+    data.notify = out.notify; data.reach = out.reach;
+    render();
+  } catch (e) { $('notify-info').hidden = false; $('notify-info').textContent = e.message || 'L’alerte n’a pas pu être enregistrée.'; }
+}
+
+// Tournoi de la saison sans date publiée : on demande une alerte. Un suivi déjà enregistré reste modifiable.
 function laterCard(c) {
-  const followed = choice.follow[c.id];
-  const button = el('button', { type: 'button', className: 'comp', onclick: () => openComp(c.id) },
+  const followed = choice.follow[c.id], wanted = data.notify.includes(c.id);
+  const action = (text, run, pressed) => {
+    const button = el('button', { type: 'button', className: 'btn', textContent: text, onclick: run });
+    button.dataset.focus = c.id;
+    return pressed === undefined ? button : setPressed(button, pressed);
+  };
+  return el('div', { className: 'comp' },
     el('span', { className: 'top' },
       el('span', { className: 'icon', innerHTML: '<svg viewBox="0 0 24 24" aria-hidden="true">' + iconOf(c.id) + '</svg>' }),
       el('span', {}, el('b', { textContent: c.name }), el('span', { className: 'desc', textContent: c.desc }))),
     el('span', { className: 'foot' },
-      el('span', { className: followed?.length ? 'mine' : 'soon', textContent: followed?.length ? followed.map(t => t.name).join(', ') : 'Bientôt au calendrier' }),
-      el('span', { className: 'go' + (followed ? ' on' : ''), textContent: followed ? '✓ Suivi' : 'Suivre à l’avance' })));
-  button.dataset.focus = c.id;
-  return setPressed(button, c.id === comp);
+      followed && el('span', { className: 'mine', textContent: followed.length ? '✓ Suivi : ' + followed.map(t => t.name).join(', ') : '✓ Suivi' }),
+      action(wanted ? '🔔 Alerte activée' : '🔔 M’alerter quand c’est dispo', () => toggleNotify(c.id), wanted),
+      followed?.length ? action('Modifier mes équipes', () => openComp(c.id))
+        : followed ? action('Ne plus suivre', () => { delete choice.follow[c.id]; if (comp === c.id) comp = ''; render(); }) : null));
+}
+
+function renderNotifyInfo() {
+  const info = $('notify-info');
+  info.hidden = !data.notify.length;
+  if (info.hidden) return;
+  if (data.reach.telegram || data.reach.push) {
+    info.textContent = 'Tu seras prévenu par ' + [data.reach.telegram && 'Telegram', data.reach.push && 'notification'].filter(Boolean).join(' et ') + ' dès la publication des matchs.';
+  } else {
+    info.replaceChildren('Alerte enregistrée, mais ton compte n’a aucun moyen de la recevoir. ',
+      el('a', { href: '/alerte', textContent: 'Connecte Telegram ou active les notifications' }), ' sur la page Alertes.');
+  }
 }
 
 // Les tournois de la saison d'abord (en direct, puis le plus proche) ; ceux sans date, à part.
@@ -309,6 +336,8 @@ function renderComps() {
   $('later-title').hidden = $('later').hidden = !later.length;
   $('later-title').textContent = dated.length ? 'Dates pas encore annoncées' : 'Aucune date annoncée pour le moment. Tu peux suivre un tournoi à l’avance.';
   $('later').replaceChildren(...later.map(laterCard));
+  renderNotifyInfo();
+  if (!later.length) $('notify-info').hidden = true;
 }
 
 async function openComp(id) {

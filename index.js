@@ -1864,12 +1864,14 @@ async function esportWebApi(req, action) {
   if (req.method === 'GET') {
     if (action === 'teams') return esportWeb.teams(new URL(req.url, 'http://x').searchParams.get('comp') || '');
     if (action === 'overview') return esportWeb.overview(new URL(req.url, 'http://x').searchParams.get('game') || '');
-    return esportWeb.state(account, async id => (await loadProfile(id))?.pseudo || '');
+    const state = await esportWeb.state(account, async id => (await loadProfile(id))?.pseudo || '');
+    return { ...state, notify: esportWeb.waitingOf(account.id), reach: alerts.reach(account.id) };
   }
   let input;
   try { input = JSON.parse(await readBody(req, 64 * 1024)); } catch { return { error: 'Requête invalide.' }; }
   if (input?.action === 'unlink') return esportWeb.unlink(account.id);
   if (input?.action === 'save') return esportWeb.save(account.id, input.choice);
+  if (input?.action === 'notify') return { ...await esportWeb.setNotify(account.id, String(input.comp || ''), input.on === true), reach: alerts.reach(account.id) };
   if (input?.action !== 'link') return { error: 'Action inconnue.' };
   // On accepte l'identifiant seul ou le lien complet du manifest.
   const typed = String(input.id || '').trim(), id = /\/u\/([A-Za-z0-9_-]{16,40})(?:\/|$)/.exec(typed)?.[1] || typed;
@@ -2671,6 +2673,10 @@ if (require.main === module) {
   srv.listen(PORT, HOST, () => {
     alerts.start();
     adwatch.start();
+    // Tournois attendus sur /Esport : vérifiés peu après le démarrage, puis tous les quarts d'heure.
+    const esportWait = () => esportWeb.checkNotify(alerts.sendTo).catch(() => console.error('Esport : vérification des tournois attendus impossible.'));
+    setTimeout(esportWait, 60e3).unref();
+    setInterval(esportWait, 15 * 60e3).unref();
     console.log('TwitchIO sur http://localhost:' + PORT + (process.env.PUBLIC_URL ? '  (adresse publique : ' + process.env.PUBLIC_URL + ')' : ''));
     console.log('Données : ' + store.file + '  ·  Dashboard : http://localhost:' + PORT + '/admin  ·  Configuration : http://localhost:' + PORT + '/config');
   });
