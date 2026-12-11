@@ -60,6 +60,7 @@ conf.init(); // réglages saisis dans le dashboard (Paramètres → Configuratio
 const makeAdmin = require('./lib/admin');
 const makeKick = require('./lib/kick');
 const createAdwatch = require('./lib/adwatch');
+const liveAdState = require('./lib/live-ads');
 const createLiveAdReturn = require('./lib/live-ad-return');
 const cfgLib = require('./lib/settings');
 const esport = require('./Esport');
@@ -165,7 +166,8 @@ const HEVC_TRIES = [
 ];
 function usherUrl(login, t, extra, v2) {
   const exact = extra && extra._exact; if (exact) { extra = { ...extra }; delete extra._exact; }
-  const q = new URLSearchParams(exact ? { sig: t.signature, token: t.value, p: String(Math.floor(Math.random() * 1e7)), ...extra } : { sig: t.signature, token: t.value, allow_source: 'true', allow_audio_only: 'true', ...(FEAT.fast ? { fast_bread: 'true' } : {}), player: 'twitchweb', type: 'any', supported_codecs: 'avc1', p: String(Math.floor(Math.random() * 1e7)), ...(extra || {}) });
+  const defaults = exact ? {} : { allow_source: 'true', allow_audio_only: 'true', player: 'twitchweb', type: 'any', supported_codecs: 'avc1' };
+  const q = new URLSearchParams({ sig: t.signature, token: t.value, p: String(Math.floor(Math.random() * 1e7)), ...defaults, ...(FEAT.fast ? { fast_bread: 'true' } : {}), ...extra });
   return 'https://usher.ttvnw.net/api/' + (v2 ? 'v2/' : '') + 'channel/hls/' + login + '.m3u8?' + q;
 }
 // qualités individuelles d'une liste de lecture principale : [{ name, url }]
@@ -197,10 +199,10 @@ async function liveOfficial(login) {
   try { const r = await liveOnce(login, 'popout', null); if (!r.offline && r.variants.length) return r; } catch { /* repli sur « site » */ }
   return liveOnce(login, 'site', null);
 }
-async function liveStream(login, hevc, oauth, profile) {
+async function liveStream(login, hevc, oauth, profile, fast = FEAT.fast) {
   if (!hevc && !oauth) return liveOfficial(login);
   const account = oauth ? crypto.createHash('sha1').update(oauth).digest('hex').slice(0, 8) : '';
-  const ck = [login, account, profile?.cap, profile?.fps60].join('|'), c = hevcCache.get(ck);
+  const ck = [login, account, profile?.cap, profile?.fps60, FEAT.fast, fast].join('|'), c = hevcCache.get(ck);
   if (c && c.exp > Date.now()) return c.v;
   const dcm = /^(ac|tv):(.+)$/.exec(oauth || ''), raw = dcm ? dcm[2] : oauth; // connexion par code : le jeton n'est valable qu'avec l'identifiant de l'application qui l'a créé
   const dcc = dcm ? DC_CLIENTS.find(c => c.k === dcm[1]) : null;
@@ -211,12 +213,12 @@ async function liveStream(login, hevc, oauth, profile) {
     { auth: 1, tok: 'site', cid: dcc.id, v2: true, persisted: true, q: EXACT },
   ] : [];
   const list = (oauth ? (dcm ? DC_TRIES : AUTH_TRIES) : []).concat(HEVC_TRIES), tokens = {};
-  const res = await Promise.allSettled(list.map(async t => {
+  const attempts = list.map(async t => {
     const key = t.tok + (t.cid || '') + (t.auth ? 'A' : '') + (t.persisted ? 'P' : ''), tk = await (tokens[key] ||= accessToken(login, t.tok, t.cid, { oauth: t.auth ? raw : null, persisted: t.persisted, ua: t.auth && dcc ? dcc.ua : undefined }));
     const r = await liveOnce(login, t.tok, typeof t.q === 'function' ? t.q(login) : t.q, tk, t.v2);
     r.tk = tk;
     return r;
-  }));
+  });
   const heights = new Map();
   const hOf = r => {
     if (!heights.has(r)) {
@@ -225,21 +227,44 @@ async function liveStream(login, hevc, oauth, profile) {
     }
     return heights.get(r);
   };
-  const ok = res.map((x, i) => ({ i, x })).filter(o => o.x.status === 'fulfilled').map(o => ({ i: o.i, r: o.x.value }));
-  const tries = res.map((x, i) => (list[i].auth ? 'compte:' : '') + (x.status === 'fulfilled' ? (x.value.offline ? 'hors ligne' : hOf(x.value) + 'p') : 'échec (' + String(x.reason && x.reason.message).slice(0, 40) + ')'));
-  if (!ok.length) throw res[0].reason;
-  let best;
-  const live = ok.filter(o => !o.r.offline);
-  if (!live.length) best = ok[0].r;
-  else { live.sort((a, b) => hOf(b.r) - hOf(a.r) || a.i - b.i); best = { ...live[0].r, essai: live[0].i + 1 }; }
-  best.essais = tries;
-  if (oauth) { // ce que Twitch accorde à ce compte
-    const a = ok.find(o => list[o.i].auth && o.r.tk), j = (() => { try { return a ? JSON.parse(a.r.tk.value) : null; } catch { return null; } })();
-    best.compte = j ? { resolution: j.maximum_resolution || '?', connecte: !!j.user_id } : { resolution: null, connecte: false };
+  const all = Promise.allSettled(attempts);
+  let res;
+  if (fast) {
+    // Une fois une qualité jouable disponible, laisse un court délai aux autres qualités.
+    const observed = [];
+    const playable = attempts.map((attempt, i) => attempt.then(value => {
+      observed[i] = { status: 'fulfilled', value };
+      if (value.offline || !hOf(value)) throw new Error('Aucune qualité jouable');
+    }, reason => {
+      observed[i] = { status: 'rejected', reason };
+      throw reason;
+    }));
+    const usable = await Promise.any(playable).then(() => true, () => false);
+    res = usable ? await shortPlaybackProbe(all, 1000) || Array.from(observed) : await all;
+  } else res = await all;
+  res = list.map((_, i) => res[i] || { status: 'pending' });
+  function choose(results) {
+    const ok = results.flatMap((result, i) => result.status === 'fulfilled' ? [{ i, r: result.value }] : []);
+    if (!ok.length) throw results[0].reason;
+    const live = ok.filter(attempt => !attempt.r.offline);
+    live.sort((a, b) => hOf(b.r) - hOf(a.r) || a.i - b.i);
+    const best = live.length ? { ...live[0].r, essai: live[0].i + 1 } : { ...ok[0].r };
+    best.essais = results.map((x, i) => (list[i].auth ? 'compte:' : '') + (x.status === 'fulfilled' ? (x.value.offline ? 'hors ligne' : hOf(x.value) + 'p') : x.status === 'pending' ? 'en cours' : 'échec (' + String(x.reason && x.reason.message).slice(0, 40) + ')'));
+    if (oauth) { // ce que Twitch accorde à ce compte
+      const a = ok.find(o => list[o.i].auth && o.r.tk), j = (() => { try { return a ? JSON.parse(a.r.tk.value) : null; } catch { return null; } })();
+      best.compte = j ? { resolution: j.maximum_resolution || '?', connecte: !!j.user_id } : { resolution: null, connecte: false };
+    }
+    delete best.tk;
+    return best;
   }
-  delete best.tk;
+  const best = choose(res);
+  const pending = res.some(x => x.status === 'pending');
+  const entry = { v: best, exp: Date.now() + (pending ? 4000 : 20000) };
   if (hevcCache.size > 100) hevcCache.clear();
-  hevcCache.set(ck, { v: best, exp: Date.now() + 20000 });
+  hevcCache.set(ck, entry);
+  if (pending) all.then(results => {
+    if (hevcCache.get(ck) === entry) hevcCache.set(ck, { v: choose(results), exp: Date.now() + 20000 });
+  }).catch(() => {});
   return best;
 }
 async function liveOnce(login, tokType, extra, tok, v2) {
@@ -279,9 +304,14 @@ const BAN403_MS = 10 * 60 * 1000;
 const isBanned = (login, name) => (ban403.get(login + '|' + name) || 0) > Date.now();
 const isMaster = t => typeof t === 'string' && t.startsWith('#EXTM3U') && /#EXT-X-STREAM-INF/.test(t);
 async function askProxy(px, login, signal, hevc) {
-  const t0 = Date.now(), url = px.url.replace('{channel}', login) + (FEAT.fast ? (px.url.includes('?') ? '&' : '?') + 'fast_bread=true' : '') + (hevc ? (px.url.includes('?') ? '&' : '?') + 'supported_codecs=av1,h265,h264' : '');
+  const t0 = Date.now();
+  const url = new URL(px.url.replace('{channel}', login));
+  if (FEAT.fast) url.searchParams.set('fast_bread', 'true');
+  if (hevc) url.searchParams.set('supported_codecs', 'av1,h265,h264');
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), FEAT.timeout);
-  if (signal) signal.addEventListener('abort', () => ctl.abort(), { once: true });
+  const abort = () => ctl.abort();
+  if (signal?.aborted) abort();
+  else signal?.addEventListener('abort', abort, { once: true });
   try {
     const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: ctl.signal, redirect: 'follow' });
     const text = await r.text();
@@ -289,9 +319,9 @@ async function askProxy(px, login, signal, hevc) {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     if (!isMaster(text)) throw new Error('réponse inattendue');
     store.incr('r|' + px.name + '|ok'); store.incr('r|' + px.name + '|ms', Date.now() - t0);
-    return { name: px.name, url, text, ms: Date.now() - t0 };
+    return { name: px.name, url: r.url || url.href, text, ms: Date.now() - t0 };
   } catch (e) { if (!(signal && signal.aborted) && !e.is403) store.incr('r|' + px.name + '|fail'); throw Object.assign(new Error(e.name === 'AbortError' ? 'délai dépassé' : e.message), { ms: Date.now() - t0, proxy: px.name }); }
-  finally { clearTimeout(timer); }
+  finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
 }
 async function relayReport(login) {
   if (!LOGIN_RE.test(login)) return { erreur: 'nom de chaîne invalide' };
@@ -301,7 +331,7 @@ async function relayReport(login) {
     try {
   const pr = await fetch(v.url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(3000) }), t = await pr.text();
   const seg = t.split(/\r?\n/).find(l => /^https?:\/\//.test(l));
-  return { qualite_testee: v.name, liste_http: pr.status, hote_liste: new URL(v.url).hostname, hote_segments: seg ? new URL(seg).hostname : null, pubs_detectees: AD_RE.test(t) };
+  return { qualite_testee: v.name, liste_http: pr.status, hote_liste: new URL(v.url).hostname, hote_segments: seg ? new URL(seg).hostname : null, pubs_detectees: liveAdState(t) !== 'clean' };
     } catch (e) { return { qualite_testee: v.name, liste_erreur: e.message }; }
   };
   const rows = await Promise.all(proxyList().map(px => askProxy(px, login).then(async r => ({ relais: px.name, ok: true, ms: r.ms, ...(await inspect(r)) }), e => ({ relais: px.name, ok: false, ms: e.ms, erreur: e.message }))));
@@ -321,7 +351,7 @@ async function methodsReport(login) {
       if (!best) throw new Error('flux indisponible');
       const m = await fetch(best.url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(4000) }), text = await m.text();
       if (!m.ok || !isPlayableMedia({ ok: true, text })) throw new Error('flux indisponible');
-      return { nom, ok: true, ms: Date.now() - t0, hauteur: best.h, codec: best.codec, pubs: AD_RE.test(text) };
+      return { nom, ok: true, ms: Date.now() - t0, hauteur: best.h, codec: best.codec, pubs: liveAdState(text) !== 'clean' };
     } catch (e) { return { nom, ok: false, ms: Date.now() - t0, detail: playbackLog.failure(e).result }; }
   };
   const replay = async () => {
@@ -344,19 +374,19 @@ async function methodsReport(login) {
   return { chaine: login, detail: rows };
 }
 // Secours façon Swap+ : si le flux principal est inutilisable ou annonce une pub, on essaie les autres lecteurs Twitch.
-const AD_RE = /stitched-ad|twitch-stitched|X-TV-TWITCH-AD|#EXTINF:[\d.]+,\s*(?:Amazon|Adform|DCM)\b|#EXT-X-SCTE35|CUE-OUT|^https?:\/\/\S*(?:\/adsquared\/|\/_404\/|\/processing)/im; // marqueurs du script Twitch Guard 1.16.2 (pas twitch-maf-ad : pub latérale, sans effet sur la vidéo)
-const AD_SEG_RE = /#EXTINF:[\d.]+,\s*(?:Amazon|Adform|DCM)\b|^https?:\/\/\S*(?:\/adsquared\/|\/_404\/|\/processing)/im; // morceaux de pub présents dans la liste (≠ simple annonce : balise DATERANGE posée ~2 s avant)
 const isPlayableMedia = r => r.ok && r.text.startsWith('#EXTM3U') && r.text.includes('#EXTINF:');
-function requireCleanMedia(r) {
+function requireCleanMedia(r, allowUpcoming = false) {
   if (!isPlayableMedia(r)) throw new Error('flux indisponible');
-  if (AD_RE.test(r.text)) throw Object.assign(new Error('pub détectée'), { ads: true });
+  const ad = liveAdState(r.text);
+  if (ad === 'active' || (!allowUpcoming && ad === 'upcoming')) throw Object.assign(new Error('pub détectée'), { ads: true });
 }
-async function cleanMaster(r, cfg) { // valide la liste de segments d'une qualité vidéo avant de retenir la source
+async function cleanMaster(r, cfg, allowUpcoming = false) { // valide la liste de segments d'une qualité vidéo avant de retenir la source
   const master = cfgLib.filterMaster(absolutize(r.text, r.url), cfg, true);
   const v = variantsOf(master).filter(x => !x.audio).pop();
   if (!v) throw new Error('qualité absente');
-  const res = await fetch(v.url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(3000) });
-  requireCleanMedia({ ok: res.ok, text: await res.text() });
+  const media = await shortPlaybackProbe(fetchPlaylist(v.url), 3000);
+  if (!media) throw new Error('flux indisponible');
+  requireCleanMedia(media, allowUpcoming);
   return r;
 }
 const SHADOW_HD = [ // sources « ombre » 1080p (H.264) de Twitch Guard 1.15.2 : web et Android (identifiant d'application Android, comme XtraPlus)
@@ -436,7 +466,7 @@ async function firstProxy(login, hevc, select) {
 }
 const proxyCache = new Map();
 async function bestProxy(login, hevc, cfg) {
-  const key = [login, !!hevc, cfg?.cap, cfg?.fps60].join('|'), cached = proxyCache.get(key);
+  const key = [login, !!hevc, cfg?.cap, cfg?.fps60, FEAT.fast].join('|'), cached = proxyCache.get(key);
   if (cached && cached.exp > Date.now()) return cached.p;
   const entry = { p: firstProxy(login, hevc, source => cleanMaster(source, cfg)), exp: Infinity };
   if (proxyCache.size > 200) proxyCache.clear();
@@ -450,11 +480,11 @@ async function liveAlternative(login, cfg, primary) {
   const select = source => cleanMaster(source, cfg);
   if (primary) {
     if (cfg.liveAdMode === 'swap' && variantsOf(cfgLib.filterMaster(primary.text, cfg, true)).some(v => !v.audio)) return null;
-    if (await select(primary).catch(() => null)) return null;
+    if (await cleanMaster(primary, cfg, process.env.MIDAD_PRE !== '0').catch(() => null)) return null;
   }
   return await preferredBackup(login, select, cfg.hevc) || bestProxy(login, cfg.hevc, cfg);
 }
-async function selectLiveSource(login, cfg, auth, checked) {
+async function selectLiveSource(login, cfg, auth, checked, fast) {
   if (cfg.liveAdMode === 'proxy') {
     const alternate = await bestProxy(login, false, cfg);
     if (alternate) return { primary: null, alternate };
@@ -462,7 +492,7 @@ async function selectLiveSource(login, cfg, auth, checked) {
   let primary = checked, error;
   if (!primary) {
     try {
-      primary = cfg.adMode === 'direct' && !cfg.hevc ? await liveOnce(login, 'site', null) : await liveStream(login, cfg.hevc, cfg.hevc ? auth : null, cfg);
+      primary = cfg.adMode === 'direct' && !cfg.hevc ? await liveOnce(login, 'site', null) : await liveStream(login, cfg.hevc, cfg.hevc ? auth : null, cfg, fast);
     } catch (e) { error = e; }
   }
   const alternate = cfg.relay && cfg.liveAdMode !== 'proxy' ? await liveAlternative(login, cfg, primary) : null;
@@ -1151,7 +1181,7 @@ async function vodToken(id, cid = GQL_CLIENT_ID, playerType = 'site', oauth = nu
 const VOD_TRIES = [{ cid: GQL_CLIENT_ID, pt: 'site', path: '/vod/' }, { cid: GQL_CLIENT_ID, pt: 'site', path: '/vod/v2/' }, { cid: GQL_CLIENT_ID, pt: 'embed', path: '/vod/' }, { cid: TV_ID, pt: 'site', path: '/vod/' }, { cid: ANDROID_ID, pt: 'site', path: '/vod/' }];
 // ---- Pendant une pub, on essaie le secours Twitch en premier puis les relais. MIDAD=0 pour couper.
 const swapCache = new Map(); // chaîne|hauteur|débit → { p: promesse de l'adresse sans pub, exp }
-const isCleanMedia = r => isPlayableMedia(r) && !AD_RE.test(r.text);
+const isCleanMedia = r => isPlayableMedia(r) && liveAdState(r.text) === 'clean';
 const liveAdReturn = createLiveAdReturn(fetchPlaylist, isCleanMedia);
 const closestVariant = (text, base, live) => {
   const master = cfgLib.filterMaster(absolutize(text, base), live.cfg, true);
@@ -1315,13 +1345,13 @@ function sourceSettings(cfg, primary) {
   const height = Math.max(0, ...variantsOf(master).filter(v => !v.audio).map(v => v.h));
   return cfgLib.forTier(cfg, height > 1080 ? 'high' : 'hd', height);
 }
-async function playbackSource(login, profile, auth) {
+async function playbackSource(login, profile, auth, fast) {
   const probeHigh = profile.hevc && (!profile.cap || profile.cap > 1080);
-  const checked = probeHigh ? await liveStream(login, true, auth, profile).catch(() => null) : null;
+  const checked = probeHigh ? await liveStream(login, true, auth, profile, fast).catch(() => null) : null;
   const cfg = sourceSettings(profile, checked);
   const { replay, replayNote } = await liveReplay(login, cfg, auth);
   if (replay) return { cfg, replay, primary: null, alternate: null };
-  return { cfg, replayNote, ...await selectLiveSource(login, cfg, auth, checked) };
+  return { cfg, replayNote, ...await selectLiveSource(login, cfg, auth, checked, fast) };
 }
 function singleVariantMaster(text, url) {
   const lines = text.split(/\r?\n/), out = [];
@@ -1348,7 +1378,9 @@ async function prepareLiveMaster(login, req, profile, selection, auth, master) {
   const initial = { cfg, master: fixed ? singleVariantMaster(master, variant.url) : master };
   if (replay || cfg.liveAdMode !== 'swap' || process.env.MIDAD === '0' || variant.h <= 1080 || !['hevc', 'av1'].includes(variant.codec)) return initial;
   const media = await shortPlaybackProbe(fetchPlaylist(variant.url), 1000);
-  if (!media || !media.ok || !AD_RE.test(media.text)) return initial;
+  if (!media || !media.ok) return initial;
+  const ad = liveAdState(media.text);
+  if (ad === 'clean' || (ad === 'upcoming' && process.env.MIDAD_PRE !== '0')) return initial;
 
   const hd = cfgLib.forTier(profile, 'hd');
   const target = { login, cfg: hd, mode: hd.liveAdMode, h: hd.cap || 1080, bw: variant.bw, codec: 'avc' };
@@ -1987,20 +2019,23 @@ async function profileApi(req) {
   return { ok: true, id, pseudo, session: sess || newSession(id) };
 }
 
-// Liste de lecture d'une qualité : plusieurs lecteurs de la même chaîne (ou un lecteur qui rafraîchit) partagent UNE requête vers Twitch pendant 0,7 s.
+// Mutualise le chargement en cours. En faible latence, les réponses terminées restent moins longtemps en cache.
 const plCache = new Map();
 function fetchPlaylist(u) {
   const c = plCache.get(u);
-  if (c && Date.now() - c.t < 700) return c.p;
-  const started = Date.now();
-  const p = fetch(u, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) }).then(async r => {
+  const started = Date.now(), ttl = FEAT.fast ? 250 : 700;
+  if (c && (!c.done || started - c.t < ttl)) return c.p;
+  const entry = { t: started, done: false };
+  entry.p = fetch(u, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) }).then(async r => {
     const text = await r.text();
+    entry.done = true;
+    if (!r.ok && plCache.get(u) === entry) plCache.delete(u);
     return { ok: r.ok, status: r.status, url: r.url || u, text, ms: Date.now() - started };
   });
   if (plCache.size >= 100) plCache.delete(plCache.keys().next().value);
-  plCache.set(u, { t: Date.now(), p });
-  p.catch(() => plCache.delete(u));
-  return p;
+  plCache.set(u, entry);
+  entry.p.catch(() => { if (plCache.get(u) === entry) plCache.delete(u); });
+  return entry.p;
 }
 
 // Morceau de vidéo relayé EN FLUX : les octets passent de Twitch au lecteur sans être gardés en mémoire (avant : tout le morceau était chargé en RAM avant l'envoi).
@@ -2423,8 +2458,8 @@ async function handler(req, res) {
       if (live && cfg.relay && process.env.MIDAD !== '0') {
         live.fmp4 = live.mode === 'swap' && !!live.codec ? /^#EXT-X-MAP:/m.test(t) : null;
         const playbackKey = base + '|' + live.mode + '|' + u;
-        const ad = AD_RE.test(t), announced = ad && !AD_SEG_RE.test(t) && process.env.MIDAD_PRE !== '0';
-        if (ad && !announced) {
+        const ad = liveAdState(t), announced = ad === 'upcoming' && process.env.MIDAD_PRE !== '0';
+        if (ad !== 'clean' && !announced) {
           try {
             const alternate = await adFreeMedia(live);
             src = alternate.r;
@@ -2441,7 +2476,7 @@ async function handler(req, res) {
           src = await liveAdReturn.resume(playbackKey, r);
           if (src !== r) adState = 'Secours maintenu';
         }
-      } else if (trace && !vodLive && AD_RE.test(t)) {
+      } else if (trace && !vodLive && liveAdState(t) !== 'clean') {
         adState = 'Pub dans la playlist';
       }
       let body = cleanMedia(absolutize(src.text, src.url));
@@ -2473,7 +2508,7 @@ async function handler(req, res) {
       if (F.maint) return send(res, 503, 'text/plain; charset=utf-8', 'Addon en maintenance');
       if (F.logs) playbackRequest = { trace: playbackLog.newTrace(login), stage: 'master', start: Date.now() };
       const profile = cfg;
-      const selection = await playbackSource(login, profile, auth);
+      const selection = await playbackSource(login, profile, auth, FEAT.fast || req.headers?.['user-agent'] === jellyfin.FAST_USER_AGENT);
       const { cfg: selected, primary, alternate, replay } = selection;
       cfg = selected;
       if (primary?.offline) {
