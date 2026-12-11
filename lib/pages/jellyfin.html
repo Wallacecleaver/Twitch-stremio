@@ -203,7 +203,53 @@
     .monitor { border-top: 1px solid var(--line); background: #0d101b; border-radius: 0 0 18px 18px; }
     .monitor-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
     .guide-source { margin-top: 4px; color: var(--muted); font-size: 13px; }
-    #search-channels { width: min(100%, 290px); }
+    .monitor-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-top: 14px; }
+    .monitor-tabs, .monitor-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .monitor-tabs button { min-height: 36px; }
+    .monitor-tabs button[aria-pressed=true] { border-color: #657ca8; background: #1b2940; color: var(--cyan); }
+    #search-channels { width: 260px; max-width: 100%; min-height: 37px; }
+    .group-filter { min-height: 37px; max-width: 100%; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--input); color: var(--text); font: inherit; font-size: 12px; }
+    .group-filter:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+    .channel-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(145px, 100%), 1fr));
+      align-content: start;
+      gap: 11px;
+      max-height: 510px;
+      overflow: auto;
+      padding: 0 3px 2px 0;
+      margin: 13px 0 0;
+      list-style: none;
+    }
+    .channel-tile { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: #131729; }
+    .channel-art {
+      position: relative;
+      isolation: isolate;
+      display: grid;
+      height: 101px;
+      place-items: center;
+      border-bottom: 1px solid #2b304b;
+      background: radial-gradient(ellipse at 50% 70%, #32305a, transparent 80%), #161b30;
+    }
+    .channel-art img, .channel-initials {
+      grid-area: 1 / 1;
+      display: grid;
+      width: 61px;
+      height: 61px;
+      place-items: center;
+      border: 1px solid #60678d;
+      border-radius: 13px;
+      background: #252941;
+      color: #d3ddff;
+      font: 700 22px/1 var(--display);
+      object-fit: cover;
+    }
+    .channel-art img:not([data-loaded]) { opacity: 0; }
+    .channel-number { position: absolute; inset: 7px auto auto 7px; z-index: 1; padding: 3px 5px; border-radius: 4px; background: #0b1120ed; color: var(--cyan); font: 700 11px/1 var(--mono); }
+    .channel-caption { display: block; min-width: 0; padding: 8px 9px 9px; }
+    .channel-caption :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .channel-caption strong { font-size: 13px; }
+    .channel-caption small { margin-top: 2px; color: var(--muted); font-size: 11px; }
     .guide-window { margin-top: 13px; max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--input); }
     .guide-board { --channel-width: 171px; min-width: 748px; }
     .guide-row { display: grid; grid-template-columns: var(--channel-width) minmax(0, 1fr); min-height: 56px; }
@@ -328,10 +374,13 @@
       .output { grid-template-columns: minmax(0, 1fr); position: relative; }
       .output .format { position: absolute; inset: 0 0 auto auto; min-height: auto; padding: 3px 5px; font-size: 10px; }
       .guide-board { --channel-width: 117px; }
+      .channel-grid { grid-template-columns: repeat(auto-fill, minmax(min(113px, 100%), 1fr)); gap: 8px; }
+      .monitor-filters { width: 100%; }
+      #search-channels { flex: 1 1 160px; }
       .help { grid-template-columns: 1fr; }
     }
   </style>
-  <script src="/Jellyfin/setup.js?v=3" defer></script>
+  <script src="/Jellyfin/setup.js?v=4" defer></script>
 </head>
 <body>
   <header class="topbar wrap">
@@ -388,6 +437,7 @@
           </div>
           <div class="actions">
             <button type="button" id="test" class="button primary" aria-controls="monitor" disabled>Vérifier et voir le guide TV</button>
+            <button type="button" id="preview-m3u" class="button" aria-controls="monitor" disabled>Aperçu M3U</button>
             <p class="private">Ces liens contiennent ton identifiant de profil. Garde-les privés.</p>
           </div>
           <p class="status" id="status" role="status"></p>
@@ -399,20 +449,35 @@
             <h3 id="monitor-title" tabindex="-1">Aperçu de la TV en direct</h3>
             <p class="guide-source" id="guide-source"></p>
           </div>
-          <input type="search" class="text-input" id="search-channels" placeholder="Rechercher une chaîne…" aria-label="Rechercher une chaîne" aria-controls="channels">
         </div>
-        <div class="guide-window" id="guide-window" tabindex="0" role="region" aria-label="Grille horaire des programmes">
-          <div class="guide-board" id="guide-board">
-            <div class="guide-row guide-header">
-              <span class="guide-name">Chaînes</span>
-              <div class="guide-track"><span class="guide-now" aria-hidden="true">Maintenant</span><div class="guide-times" id="guide-times"></div></div>
-            </div>
-            <ul class="guide-rows" id="channels" aria-label="Chaînes et programmes à venir"></ul>
+        <div class="monitor-tools">
+          <div class="monitor-tabs" role="group" aria-label="Vue de l’aperçu TV">
+            <button type="button" class="button" data-preview="channels" aria-controls="channel-panel" aria-pressed="false">Chaînes M3U</button>
+            <button type="button" class="button" data-preview="guide" aria-controls="guide-panel" aria-pressed="true">Guide TV</button>
+          </div>
+          <div class="monitor-filters">
+            <select class="group-filter" id="channel-group" aria-label="Groupe de chaînes" aria-controls="channel-grid" hidden></select>
+            <input type="search" class="text-input" id="search-channels" placeholder="Rechercher une chaîne…" aria-label="Rechercher une chaîne" aria-controls="channels channel-grid">
           </div>
         </div>
-        <p class="guide-scroll-hint status">Fais défiler la grille horizontalement pour voir la suite.</p>
+        <div id="channel-panel" hidden>
+          <ul class="channel-grid" id="channel-grid" aria-label="Chaînes de la playlist M3U" tabindex="0"></ul>
+        </div>
+        <div id="guide-panel">
+          <p class="status" id="guide-notice" role="status"></p>
+          <div class="guide-window" id="guide-window" tabindex="0" role="region" aria-label="Grille horaire des programmes">
+            <div class="guide-board" id="guide-board">
+              <div class="guide-row guide-header">
+                <span class="guide-name">Chaînes</span>
+                <div class="guide-track"><span class="guide-now" aria-hidden="true">Maintenant</span><div class="guide-times" id="guide-times"></div></div>
+              </div>
+              <ul class="guide-rows" id="channels" aria-label="Chaînes et programmes à venir"></ul>
+            </div>
+          </div>
+          <p class="guide-scroll-hint status">Fais défiler la grille horizontalement pour voir la suite.</p>
+          <div class="guide-detail" id="guide-detail" role="status" hidden></div>
+        </div>
         <p class="status" id="search-empty" role="status" hidden>Aucune chaîne ne correspond à la recherche.</p>
-        <div class="guide-detail" id="guide-detail" role="status" hidden></div>
       </section>
     </div>
 
