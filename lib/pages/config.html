@@ -176,7 +176,7 @@ footer{position:relative;z-index:1;display:grid;gap:10px;justify-items:center;te
 <div class="steps off" id="steps"></div>
 <div class="stage" id="stage"></div>
 {{DISCORD}}
-<footer><div id="foot"></div><p><a href="/alerte">🔔 Alertes Twitch</a> · <a href="/Jellyfin">TV en direct sur Jellyfin</a></p><div class="credit"><img src="/logo.png?v={{V}}" alt="" width="20" height="20"><span>{{CREDIT}}</span></div>{{LEGAL}}</footer>
+<footer><div id="foot"></div><p><a href="/alerte">🔔 Alertes Twitch</a> · <a href="/jellyfin">TV en direct sur Jellyfin</a></p><div class="credit"><img src="/logo.png?v={{V}}" alt="" width="20" height="20"><span>{{CREDIT}}</span></div>{{LEGAL}}</footer>
 </div>
 <div class="pn-ov" id="pnOv" hidden><div class="pn" role="dialog" aria-modal="true" aria-labelledby="pnT"><div class="pn-h"><h2 id="pnT">Patch notes</h2><span class="vb" id="pnV"></span><button type="button" class="pn-x" id="pnX" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="pn-b" id="pnB" tabindex="0"></div></div></div>
 <div class="toast" id="toast"></div>
@@ -276,7 +276,7 @@ function body(){
   +(edit?'<p class="sub" style="margin:0">Les changements sont déjà actifs dans Stremio. Relance simplement la chaîne.</p>':'<p class="sub" style="margin:0">Il reste une étape : l\'installer dans Stremio.</p>')
   +(!edit&&result.link?'<ol class="how"><li>Clique sur <b>Installer dans Stremio</b> (ou copie le lien ci-dessous dans Stremio → Addons → coller l\'URL).</li><li>Confirme l\'installation dans Stremio.</li><li>Ouvre un live dans la catégorie TV et profite 🎉</li></ol>':'')
   +(result.link?'<div class="url" style="width:100%"><input type="text" id="link" readonly value="'+esc(result.link)+'"><button class="btn" id="copy">Copier</button></div><div class="acts"><a class="btn pr big" href="'+esc(result.stremio)+'">Installer dans Stremio</a></div>':'')
-  +(result.cfgLink?'<div class="acts"><a class="btn" href="/Jellyfin#profil='+encodeURIComponent(id)+'">Configurer Jellyfin</a></div>':'')
+  +(result.cfgLink?'<div class="acts"><a class="btn" href="/jellyfin#profil='+encodeURIComponent(id)+'">Configurer Jellyfin</a></div>':'')
   +(result.cfgLink?'<div class="idbox"><span class="lab">🔑 Ton identifiant de profil</span><div class="url"><input type="text" id="idv" readonly value="'+esc(id)+'"><button class="btn" id="copyid">Copier</button></div><span class="hint">Garde-le avec ton mot de passe. Pour modifier ton profil plus tard : roue ⚙ de l\'addon dans Stremio, ou cette page → onglet <b>Se connecter</b> → identifiant + mot de passe.</span></div>':'')+'</div>';
  if(!(step===LAST&&result))h='<div class="eyebrow">Étape '+(step+1)+' / '+STEPS.length+' · '+STEPS[step]+'</div>'+h; let nav='';
  if(!(step===LAST&&result))nav='<div class="nav"><button class="btn" id="back"'+(step?'':' disabled')+'>← Retour</button>'+(step<LAST?'<button class="btn pr" id="next">Continuer →</button>':'<button class="btn pr big" id="go">'+(edit?'Enregistrer':'Créer mon lien')+'</button>')+'</div>';

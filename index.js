@@ -2129,6 +2129,9 @@ async function handler(req, res) {
         return send(res, 200, 'application/javascript; charset=utf-8', rawPage('jellyfin.js'), { 'Cache-Control': 'no-cache' });
       }
       if (!base && seg.length === 1) {
+        if (requestUrl.pathname !== '/jellyfin') {
+          return send(res, 302, plain, '', { ...headers, Location: '/jellyfin' + requestUrl.search });
+        }
         const lists = Object.entries(jellyfin.LISTS).map(([key, { label, hint }]) =>
           '<label class="choice"><input type="checkbox" name="liste" value="' + key + '"' +
           (jellyfin.DEFAULT_LISTS.includes(key) ? ' checked' : '') + '><span class="choice-title">' + escH(label) +
@@ -2138,7 +2141,7 @@ async function handler(req, res) {
         return send(res, 200, 'text/html; charset=utf-8', html, { ...headers, 'Content-Security-Policy': CONFIG_CSP });
       }
       if (!base.startsWith('/u/') || seg.length !== 2 || !['playlist.m3u', 'guide.xml'].includes(seg[1])) {
-        return send(res, 404, plain, 'Adresse Jellyfin introuvable. Ouvre /Jellyfin pour obtenir les liens de ton profil.', headers);
+        return send(res, 404, plain, 'Adresse Jellyfin introuvable. Ouvre /jellyfin pour obtenir les liens de ton profil.', headers);
       }
       if (F.maint) return send(res, 503, plain, F.maintMsg || 'Addon en maintenance', headers);
       const lists = jellyfin.parseLists(requestUrl.searchParams);

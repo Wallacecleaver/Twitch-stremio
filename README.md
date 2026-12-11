@@ -107,7 +107,7 @@ La fiche d'une chaîne propose des liens vers Twitch, le catalogue du jeu en cou
 
 ## Dans Jellyfin
 
-1. Ouvre `/Jellyfin` sur ton instance TwitchIO. Colle le lien `/u/<id>/manifest.json` de ton profil enregistré et choisis les listes à inclure.
+1. Ouvre `/jellyfin` sur ton instance TwitchIO. Colle le lien `/u/<id>/manifest.json` de ton profil enregistré et choisis les listes à inclure.
 2. Dans **Tableau de bord → TV en direct** de Jellyfin, ajoute un **tuner M3U** avec l’adresse de la liste des chaînes.
 3. Ajoute un fournisseur **XMLTV** avec l’adresse du guide, puis actualise le guide. Si besoin, associe les chaînes depuis le menu du fournisseur. [Documentation Jellyfin](https://jellyfin.org/docs/general/server/live-tv/setup-guide/#mapping-channels)
 
