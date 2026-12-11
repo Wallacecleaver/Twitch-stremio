@@ -108,6 +108,10 @@ async function admin(action, input) {
   return { error: 'Action Esport inconnue.' };
 }
 
+// Cause d'une affiche en échec, lisible dans le journal du dashboard (adresses retirées).
+const logArt = (file, message) => store.log({ k: 'erreur', ou: 'Esport · affiche ' + String(file).slice(0, 60), msg: String(message || 'erreur').replace(/https?:\/\/\S+/g, '(adresse)').slice(0, 160) });
+const withoutLogos = m => ({ ...m, event: { ...m.event, logo: null }, league: { ...m.league, image: null }, teams: m.teams.map(t => ({ ...t, logo: null })) });
+
 function readParts(ticket, base) {
   if (!seal.available() || !TOKEN.test(ticket)) return null;
   const plain = seal.open(ticket.slice(0, -5));
@@ -167,34 +171,42 @@ async function route(seg, { req, res, profile, base, origin, maintenance, send, 
     }
     if (addon.posterOn(S) && ['poster', 'thumb', 'bg'].includes(type)) {
       const poster = require('./poster');
-      let render;
+      let render, plain; // plain : la même affiche sans aucun logo, si le dessin complet échoue
       if (type === 'poster' && filename === 'event' && /^[\w-]{1,120}\.png$/.test(seg[3] || '') && seg.length === 4) {
         const event = await addon.eventByKey(S, cfg, seg[3].slice(0, -4));
         if (event) {
           const comp = addon.COMPS[event.comp];
           render = () => renderArt(S, ['event', event.key, event.matches.length, event.live].join(':'), () =>
             poster.eventPoster({ name: event.event.name, year: event.year, comp: S.compMeta[event.comp]?.name || comp.label, game: comp.game || 'val', logo: S.compMeta[event.comp]?.logo || event.event.logo, count: event.matches.length, live: event.live }));
+          plain = () => poster.eventPoster({ name: event.event.name, year: event.year, comp: comp.label, game: comp.game || 'val', count: event.matches.length, live: event.live });
         }
       } else if (seg.length === 3 && /^[\w-]{1,120}\.png$/.test(filename)) {
         const match = addon.byRaw(await addon.load(S, { comps: cfg.comps }), filename.slice(0, -4));
         if (match) {
           const spoil = type === 'poster' && cfg.score;
           const key = [type, match.raw, match.startTime, match.state, spoil].join(':');
-          render = () => renderArt(S, key, () => {
-            if (type === 'poster') return poster.matchPoster(match, { spoil });
-            return type === 'thumb' ? poster.matchThumb(match) : poster.matchBackground(match);
-          });
-        }
+          const draw = m => {
+            if (type === 'poster') return poster.matchPoster(m, { spoil });
+            return type === 'thumb' ? poster.matchThumb(m) : poster.matchBackground(m);
+          };
+          render = () => renderArt(S, key, () => draw(match));
+          plain = () => draw(withoutLogos(match));
+        } else logArt(filename, 'match introuvable dans le calendrier');
       }
       if (render) {
-        const png = await render();
+        let png;
+        try { png = await render(); } catch (e) {
+          logArt(seg.length === 4 ? seg[3] : filename, e.message);
+          return reply(200, 'image/png', await plain(), NO_STORE);
+        }
         if (png) return reply(200, 'image/png', png, { 'Cache-Control': 'private, max-age=300' });
         return reply(302, 'text/plain', '', { Location: '/logo.png', ...NO_STORE });
       }
     }
     return unavailable();
-  } catch {
-    store.log({ k: 'erreur', ou: 'Esport · ' + (resource === 'esport' ? 'média' : resource), msg: 'Source indisponible' });
+  } catch (e) {
+    if (resource === 'esport' && ['poster', 'thumb', 'bg'].includes(type)) logArt(filename, e.message);
+    else store.log({ k: 'erreur', ou: 'Esport · ' + (resource === 'esport' ? 'média' : resource), msg: 'Source indisponible' });
     return resource === 'esport' ? reply(502, 'text/plain; charset=utf-8', 'Média Esport indisponible') : empty();
   }
 }
