@@ -92,3 +92,22 @@ test('les rediffs Rocket League ajoutent les archives Twitch des casteurs', asyn
   const shown = replaySources({ lang: 'FR' }, reps, () => 'u');
   assert.ok(shown.some(s => s.title.includes('Rosdri')), 'le cast de la langue d’une équipe reste visible');
 });
+
+test('la page /Esport ne met en avant que la saison en cours', async t => {
+  const addon = require('../addon'), web = require('../web'), tw = require('../twitch');
+  const original = { load: addon.load, avatars: tw.avatars };
+  t.after(() => { addon.load = original.load; tw.avatars = original.avatars; });
+  const day = 86400e3, now = Date.now(), year = new Date(now).getUTCFullYear() + (new Date(now).getUTCMonth() >= 10 ? 1 : 0);
+  const match = (comp, name, offset, state, team) => ({ raw: comp + offset, game: 'rl', comp, year: year - 1, event: { key: comp + name, name, logo: 'https://x/a.png' }, startTime: now + offset * day, state, teams: [{ name: team, code: 'X', logo: 'https://x/l.png' }] });
+  addon.load = async () => ({ errors: [], matches: [
+    match('rlworld', 'RLCS World Championship ' + (year - 1), -90, 'done', 'Ancienne'),
+    match('rlclub', 'RLCS Club Championship Kick-Off ' + year, 1, 'upcoming', 'Karmine Corp'),
+  ] });
+  tw.avatars = async () => ({});
+  const cards = await web.overview('rl');
+  assert.strictEqual(cards.season, year);
+  assert.deepStrictEqual(Object.keys(cards.comps), ['rlclub']);
+  const worlds = await web.teams('rlworld');
+  assert.strictEqual(worlds.teams.length, 24);
+  assert.ok(!worlds.teams.some(x => x.name === 'Ancienne') && worlds.note);
+});

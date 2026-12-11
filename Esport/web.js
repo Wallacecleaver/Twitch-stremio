@@ -124,17 +124,23 @@ async function state(account, pseudoOf) {
 // Photos Twitch des casteurs proposés : un échec laisse simplement les initiales.
 const avatarsOf = (...lists) => tw.avatars(lists.flat().map(c => c.login)).catch(() => ({}));
 
+// Saison en cours : les circuits démarrent en fin d'année (le Kick-Off 2027 se joue en décembre 2026).
+const seasonOf = (now = Date.now()) => { const d = new Date(now); return d.getUTCFullYear() + (d.getUTCMonth() >= 10 ? 1 : 0); };
+// Terminé et d'une saison précédente : ni direct ni match à venir, et millésime dépassé.
+const isPast = (event, season) => !event.live && !event.matches.some(m => m.state === 'upcoming')
+  && Number(/\b(20\d\d)\b/.exec(event.event.name)?.[1] || event.year) < season;
+
 // Visuel, état et équipes de chaque tournoi d'un jeu, pour les cartes de la page.
 async function overview(game) {
   const S = settings();
   if (!GAME_IDS.includes(game)) return { error: 'Jeu inconnu.' };
   const comps = S.comps.filter(id => COMP_GAME[id] === game);
   const data = await require('./addon').load(S, { comps });
-  const now = Date.now();
+  const now = Date.now(), season = seasonOf(now);
   return {
-    ok: true, comps: Object.fromEntries(comps.flatMap(comp => {
-      const event = M.eventsOf(data.matches, comp)[0];
-      if (!event) return [];
+    ok: true, season, comps: Object.fromEntries(comps.flatMap(comp => {
+      const event = M.eventsOf(data.matches, comp).find(e => !isPast(e, season));
+      if (!event) return []; // rien pour cette saison : la page l'indique, sans visuels de l'an passé
       const next = event.matches.find(m => m.state === 'upcoming' && m.startTime > now);
       const crests = [...new Set(event.matches.flatMap(m => (m.solo ? [] : m.teams.map(t => t?.logo))).filter(Boolean))];
       return [[comp, {
@@ -163,12 +169,21 @@ async function teams(comp) {
   const events = M.eventsOf(data.matches, comp);
   const named = list => list.flatMap(e => e.matches.flatMap(m => m.teams)).filter(t => t?.name && t.code !== 'TBD' && !/^(tbd|à déterminer)$/i.test(t.name));
   let used = events.filter(e => e.matches.some(m => m.state === 'live' || m.state === 'upcoming'));
-  if (!named(used).length) {
+  const season = seasonOf();
+  let note = '', list = named(used);
+  if (!list.length) {
     const last = events.filter(e => named([e]).length).sort((a, b) => b.focus - a.focus)[0];
     used = last ? [last] : [];
+    list = named(used);
+    if (game === 'rl') {
+      // Entre deux tournois : les clubs du circuit, plutôt que les engagés d'une ancienne édition.
+      used = [];
+      list = rlTeams.TEAMS.map(t => ({ name: t.name, code: t.code, logo: rlTeams.logoUrl(t.id) }));
+      note = 'Les clubs du circuit RLCS. Les engagés de ce tournoi ne sont pas encore annoncés.';
+    } else if (last && isPast(last, season)) note = 'Équipes de la dernière édition (' + last.event.name + '). Celles de ' + season + ' ne sont pas encore annoncées.';
   }
   const found = new Map();
-  for (const t of named(used)) {
+  for (const t of list) {
     const key = teamKey(game, t);
     if (!found.has(key)) found.set(key, { key, name: t.name, code: t.code || '', logo: t.logo || '', casters: site.teamCasters(S, game, t.code).map(caster).filter(Boolean) });
     else if (!found.get(key).logo && t.logo) found.get(key).logo = t.logo;
@@ -178,7 +193,7 @@ async function teams(comp) {
   const rank = t => game !== 'rl' ? 0 : t.region ? rlTeams.REGIONS.indexOf(t.region) : rlTeams.REGIONS.length;
   const avatars = await avatarsOf(suggestions, [...found.values()].flatMap(t => t.casters));
   return {
-    ok: true, avatars, teams: [...found.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'fr')), editions: used.map(e => e.event.name).slice(0, 4),
+    ok: true, avatars, note, teams: [...found.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'fr')), editions: used.map(e => e.event.name).slice(0, 4),
     suggestions, official, error: data.errors.length && !data.matches.length ? 'Le calendrier de ce jeu ne répond pas pour le moment.' : '',
   };
 }

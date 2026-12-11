@@ -71,6 +71,19 @@ form.link { display:grid; gap:10px; max-width:460px; margin-top:12px; }
 .crests img { width:26px; height:26px; object-fit:contain; }
 .crests span { color:var(--muted); font-size:.78rem; }
 
+@media (min-width:700px) {
+  #comps .comp:only-child { grid-column:1/-1; flex-direction:row; }
+  #comps .comp:only-child .art { width:56%; height:auto; min-height:230px; flex:none; }
+  #comps .comp:only-child .body { justify-content:center; gap:10px; padding:24px 28px; }
+  #comps .comp:only-child b { font-size:1.8rem; }
+  #comps .comp:only-child .crests { margin-top:0; }
+}
+.later-title { margin:26px 0 12px; font-size:1.2rem; color:var(--muted); }
+.comps.later { grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:10px; }
+.later .comp { background:transparent; border-style:dashed; }
+.later .comp[aria-pressed=true] { background:var(--surface); border-style:solid; }
+.later .comp b { font-size:1.1rem; }
+.later .body { padding:14px; }
 .tools { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:16px 0; }
 .tools input[type=search] { max-width:280px; }
 .filters { display:flex; flex-wrap:wrap; gap:6px; }
@@ -160,7 +173,7 @@ details .chips { margin-top:10px; }
     </section>
 
     <section><h2>Ton jeu</h2><div class="games" id="games"></div></section>
-    <section id="comps-section" hidden><h2>Le tournoi</h2><div class="comps" id="comps"></div></section>
+    <section id="comps-section" hidden><h2 id="comps-title">Le tournoi</h2><div class="comps" id="comps"></div><h3 id="later-title" class="later-title"></h3><div class="comps later" id="later"></div></section>
     <section id="teams-section" hidden>
       <div class="row"><h2 id="teams-title"></h2><button class="btn" id="unfollow">Ne plus suivre ce tournoi</button></div>
       <p class="hint" id="teams-info"></p>
@@ -187,7 +200,7 @@ const el = (tag, props = {}, ...kids) => { const node = Object.assign(document.c
 const FLAG = { FR: '🇫🇷', EN: '🇬🇧', ES: '🇪🇸', PT: '🇧🇷', SV: '🇸🇪', DE: '🇩🇪' };
 const REGION = { EU: 'Europe', NA: 'Amérique du Nord', SAM: 'Amérique du Sud', MENA: 'Moyen-Orient', OCE: 'Océanie', APAC: 'Asie-Pacifique', SSA: 'Afrique' };
 let data, choice, game = '', comp = '', info = null, region = '';
-const teamsCache = new Map(), overviews = new Map(), logos = new Map();
+const teamsCache = new Map(), overviews = new Map(), seasons = new Map(), logos = new Map();
 
 async function api(path, body) {
   const res = await fetch('/api/alerts/esport' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
@@ -230,6 +243,7 @@ async function openGame(id) {
     const out = await api('/overview?game=' + id);
     if (!out.ok) { overviews.delete(id); return; }
     overviews.set(id, out.comps);
+    seasons.set(id, out.season);
     if (game === id) render();
   } catch { overviews.delete(id); /* les cartes restent sans visuel */ }
 }
@@ -248,16 +262,30 @@ function compCard(c) {
   return setPressed(button, c.id === comp);
 }
 
-// En direct, puis les prochains (le plus proche d'abord), puis les terminés (le plus récent d'abord), puis sans calendrier.
-function byDate(comps) {
-  const o = overviews.get(game) || {};
-  const rank = c => o[c.id]?.rank ?? 3;
-  return [...comps].sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? -1 : 1) * ((o[a.id]?.when || 0) - (o[b.id]?.when || 0)));
+// Tournoi de la saison sans date publiée : carte sobre, qu'on peut suivre à l'avance.
+function laterCard(c) {
+  const followed = choice.follow[c.id];
+  const button = el('button', { type: 'button', className: 'comp', onclick: () => openComp(c.id) },
+    el('span', { className: 'body' }, el('b', { textContent: c.name }), el('span', { className: 'desc', textContent: c.desc }),
+      followed && el('span', { className: 'mine', textContent: '✓ Suivi' + (followed.length ? ' : ' + followed.map(t => t.name).join(', ') : '') })));
+  button.dataset.focus = c.id;
+  return setPressed(button, c.id === comp);
 }
 
+// Les tournois de la saison d'abord (en direct, puis le plus proche) ; ceux sans date, à part.
 function renderComps() {
   $('comps-section').hidden = !game;
-  if (game) $('comps').replaceChildren(...byDate(compsOf(game)).map(compCard));
+  if (!game) return;
+  const o = overviews.get(game);
+  const ready = seasons.has(game);
+  const list = compsOf(game);
+  const dated = !ready ? list : list.filter(c => o[c.id]).sort((a, b) => o[a.id].rank - o[b.id].rank || (o[a.id].rank === 2 ? o[b.id].when - o[a.id].when : o[a.id].when - o[b.id].when));
+  const later = ready ? list.filter(c => !o[c.id]) : [];
+  $('comps-title').textContent = ready ? 'Saison ' + seasons.get(game) : 'Le tournoi';
+  $('comps').replaceChildren(...dated.map(compCard));
+  $('later-title').hidden = $('later').hidden = !later.length;
+  $('later-title').textContent = dated.length ? 'Dates pas encore annoncées' : 'Aucune date annoncée pour le moment. Tu peux suivre un tournoi à l’avance.';
+  $('later').replaceChildren(...later.map(laterCard));
 }
 
 async function openComp(id) {
@@ -300,6 +328,7 @@ function renderTeams() {
   $('teams-info').textContent = !info ? 'Chargement des équipes…'
     : info.error ? info.error
     : !info.teams.length ? 'Aucune équipe annoncée pour le moment. Le tournoi est suivi : direct officiel et rediffusions.'
+    : info.note ? info.note
     : 'Touche une équipe pour la suivre. Sans équipe, tu as quand même le direct officiel et les rediffusions.';
   const teams = allTeams();
   const regions = [...new Set(teams.map(t => t.region).filter(Boolean))];
