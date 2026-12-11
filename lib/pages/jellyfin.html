@@ -210,6 +210,24 @@
     #search-channels { width: 260px; max-width: 100%; min-height: 37px; }
     .group-filter { min-height: 37px; max-width: 100%; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--input); color: var(--text); font: inherit; font-size: 12px; }
     .group-filter:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+    .live-preview {
+      display: grid;
+      grid-template-columns: minmax(0, 3fr) minmax(220px, 2fr);
+      gap: 18px;
+      align-items: center;
+      margin: 14px 0;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--input);
+    }
+    .live-preview video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #070914; border-radius: 8px; }
+    .live-preview h3 { margin: 0 0 6px; font-size: 17px; }
+    .live-preview-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+    .live-preview-actions .button { min-height: 34px; }
+    .live-preview-seek { display: grid; gap: 3px; color: var(--muted); font-size: 12px; }
+    .live-preview-seek input { width: 100%; accent-color: var(--cyan); }
+    .channel-play { width: 100%; min-height: 32px; margin-top: 6px; }
     .channel-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(min(145px, 100%), 1fr));
@@ -375,12 +393,13 @@
       .output .format { position: absolute; inset: 0 0 auto auto; min-height: auto; padding: 3px 5px; font-size: 10px; }
       .guide-board { --channel-width: 117px; }
       .channel-grid { grid-template-columns: repeat(auto-fill, minmax(min(113px, 100%), 1fr)); gap: 8px; }
+      .live-preview { grid-template-columns: 1fr; gap: 10px; }
       .monitor-filters { width: 100%; }
       #search-channels { flex: 1 1 160px; }
       .help { grid-template-columns: 1fr; }
     }
   </style>
-  <script src="/jellyfin/setup.js?v=4" defer></script>
+  <script src="/jellyfin/setup.js?v=5" defer></script>
 </head>
 <body>
   <header class="topbar wrap">
@@ -460,6 +479,22 @@
             <input type="search" class="text-input" id="search-channels" placeholder="Rechercher une chaîne…" aria-label="Rechercher une chaîne" aria-controls="channels channel-grid">
           </div>
         </div>
+        <section class="live-preview" id="live-preview" aria-labelledby="live-preview-title" hidden>
+          <video id="live-video" controls muted playsinline aria-label="Aperçu du direct Twitch"></video>
+          <div>
+            <h3 id="live-preview-title">Aperçu du direct</h3>
+            <p class="status" id="live-status" role="status" aria-live="polite"></p>
+            <label class="live-preview-seek" for="live-seek">Revenir en arrière <span id="live-delay"></span>
+              <input id="live-seek" type="range" min="0" max="0" step="0.5" value="0" disabled>
+            </label>
+            <div class="live-preview-actions">
+              <button type="button" class="button" id="live-edge" disabled>Revenir au direct</button>
+              <button type="button" class="button" id="live-copy" hidden>Copier le tuner DVR</button>
+              <button type="button" class="button" id="live-close">Fermer l’aperçu</button>
+            </div>
+            <p class="status">Jusqu’à 5 minutes d’historique à partir de l’ouverture du live.</p>
+          </div>
+        </section>
         <div id="channel-panel" hidden>
           <ul class="channel-grid" id="channel-grid" aria-label="Chaînes de la playlist M3U" tabindex="0"></ul>
         </div>

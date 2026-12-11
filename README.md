@@ -91,6 +91,7 @@ La fiche d'une chaîne propose des liens vers Twitch, le catalogue du jeu en cou
 **Qualité.**
 
 - Plafond de qualité (4K, 1440p, 1080p, 720p, 480p ou 360p) et option 60 i/s.
+- Réglage de latence par profil dans **Qualité de lecture**. **Rapide** demande des segments plus courts à Twitch et réduit l’attente des qualités vidéo. **Stable** laisse les lecteurs utiliser le flux standard. **Automatique** suit le réglage du serveur et le tuner Jellyfin.
 - À l’étape **Options**, choisis un mode pour les lives jusqu’à **1080p** et un autre pour les lives **1440p / 4K**. TwitchIO sélectionne le groupe selon les qualités réellement disponibles dans les limites de ton profil. Si ton plafond est de 1080p ou moins, le formulaire affiche seulement le premier groupe.
 - Pour le **1440p ou le 4K**, active HEVC / AV1. Le 4K est disponible avec **Swap / VAFT** ou **Direct Twitch** quand Twitch fournit cette qualité et que ton lecteur la prend en charge.
 - **Mode ordinateur** : pour Stremio PC et Nuvio, avec le choix de qui télécharge la vidéo (voir [Worker Cloudflare](#-worker-cloudflare)).
@@ -113,7 +114,9 @@ La fiche d'une chaîne propose des liens vers Twitch, le catalogue du jeu en cou
 
 Par défaut, la liste regroupe les chaînes suivies de ton compte Twitch lié et les lives en français. Tu peux aussi inclure les lives populaires. Les chaînes suivies restent dans la liste lorsqu’elles sont hors ligne. Le guide affiche les lives en cours et les créneaux annoncés par Twitch lorsqu’ils sont disponibles. La lecture HLS reprend les réglages de ton profil. Garde les deux adresses privées.
 
-Pour accélérer le démarrage dans Jellyfin, tu peux saisir `TwitchIO-Jellyfin` dans le champ **User-Agent** de ton tuner M3U. TwitchIO envoie alors une seule qualité vidéo, la meilleure autorisée par ton profil.
+Avec un profil en mode **Automatique**, saisis `TwitchIO-Jellyfin` dans le champ **User-Agent** de ton tuner M3U pour accélérer le démarrage. TwitchIO envoie alors une seule qualité vidéo parmi celles autorisées par ton profil.
+
+Dans **Aperçu M3U**, clique sur **Regarder** pour lancer le direct sans son. Le lecteur garde jusqu’à cinq minutes d’historique à partir de l’ouverture. **Revenir au direct** ramène la lecture près du bord du live. **Copier le tuner DVR** donne une playlist M3U de test pour la chaîne sélectionnée. L’accès à l’historique depuis Jellyfin dépend du lecteur utilisé.
 
 Les mêmes adresses peuvent servir à configurer une source IPTV M3U dans Polyfin. [Documentation Polyfin](https://moodiness.github.io/polyfin/docs/iptv)
 
