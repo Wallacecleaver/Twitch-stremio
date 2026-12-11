@@ -14,7 +14,7 @@ Un addon auto-hébergé avec catalogues de lives, rediffusions, modes anti-pub, 
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-f38020?logo=cloudflare&logoColor=white)](#-worker-cloudflare)
 [![Twitch](https://img.shields.io/badge/Twitch-lives-9146ff?logo=twitch&logoColor=white)](https://www.twitch.tv)
 
-[Démarrage rapide](#-démarrage-rapide) · [Dans Stremio](#-dans-stremio) · [VPS](#-sur-un-vps-docker--wdook) · [Worker Cloudflare](#-worker-cloudflare) · [Configuration](#-configuration) · [Sécurité](#-sécurité)
+[Démarrage rapide](#-démarrage-rapide) · [Dans Stremio](#-dans-stremio) · [Dans Jellyfin](#dans-jellyfin) · [VPS](#-sur-un-vps-docker--wdook) · [Worker Cloudflare](#-worker-cloudflare) · [Configuration](#-configuration) · [Sécurité](#-sécurité)
 
 </div>
 
@@ -104,6 +104,16 @@ La fiche d'une chaîne propose des liens vers Twitch, le catalogue du jeu en cou
 | Les deux | **Désactivé (Direct Twitch)** | Lit le flux Twitch sans blocage publicitaire. |
 
 **Ton profil.** Les réglages sont dans le lien d'installation : pas de compte obligatoire. Un profil enregistré (`/u/<id>`, protégé par mot de passe) permet de retrouver et modifier ses réglages plus tard.
+
+## Dans Jellyfin
+
+1. Ouvre `/Jellyfin` sur ton instance TwitchIO. Colle le lien `/u/<id>/manifest.json` de ton profil enregistré et choisis les listes à inclure.
+2. Dans **Tableau de bord → TV en direct** de Jellyfin, ajoute un **tuner M3U** avec l’adresse de la liste des chaînes.
+3. Ajoute un fournisseur **XMLTV** avec l’adresse du guide, puis actualise le guide. Si besoin, associe les chaînes depuis le menu du fournisseur. [Documentation Jellyfin](https://jellyfin.org/docs/general/server/live-tv/setup-guide/#mapping-channels)
+
+Par défaut, la liste regroupe les chaînes suivies de ton compte Twitch lié et les lives en français. Tu peux aussi inclure les lives populaires. Les chaînes suivies restent dans la liste lorsqu’elles sont hors ligne. Le guide affiche les lives en cours et les créneaux annoncés par Twitch lorsqu’ils sont disponibles. La lecture HLS reprend les réglages de ton profil. Garde les deux adresses privées.
+
+Les mêmes adresses peuvent servir à configurer une source IPTV M3U dans Polyfin. [Documentation Polyfin](https://moodiness.github.io/polyfin/docs/iptv)
 
 ## 🐳 Sur un VPS (Docker / WDook)
 

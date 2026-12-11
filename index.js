@@ -68,6 +68,7 @@ const fmtLib = require('./lib/format');
 const sealLib = require('./lib/seal');
 const akeys = require('./lib/akeys');
 const siteLib = require('./lib/site');
+const jellyfin = require('./lib/jellyfin');
 const { createAlerts } = require('./lib/alerts');
 const { readSession, sessionCookie } = require('./lib/alert-accounts');
 const { LIVE_CATALOG, SCHEDULE_CATALOG, LIVE_PREFIX, SCHEDULE_PREFIX, scheduleId, isUpcoming, scheduleMeta } = require('./lib/alerts-stremio');
@@ -692,8 +693,8 @@ async function followedAll(oauth) {
 // Lives populaires et lives d'un jeu, via l'API publique du site web de Twitch (aucune clé nécessaire).
 const STREAM_NODE = 'title viewersCount previewImageURL(width: 640, height: 360) game { displayName } broadcaster { login displayName profileImageURL(width: 300) }';
 const streamsCache = new Map();
-async function gqlRaw(query) {
-  const r = await fetch(GQL, { method: 'POST', headers: { 'Client-ID': GQL_CLIENT_ID, 'Content-Type': 'application/json', 'User-Agent': UA }, body: JSON.stringify({ query }), signal: AbortSignal.timeout(8000) });
+async function gqlRaw(query, signal = AbortSignal.timeout(8000)) {
+  const r = await fetch(GQL, { method: 'POST', headers: { 'Client-ID': GQL_CLIENT_ID, 'Content-Type': 'application/json', 'User-Agent': UA }, body: JSON.stringify({ query }), signal });
   if (!r.ok) throw new Error('Twitch (lives) : HTTP ' + r.status);
   const j = await r.json().catch(() => ({}));
   if (!j.data) throw new Error('Twitch n\'a pas renvoyé de lives' + (j.errors && j.errors[0] ? ' : ' + String(j.errors[0].message).slice(0, 120) : ''));
@@ -835,6 +836,37 @@ async function frenchStreams(game) {
   streamsCache.set(key, { v, exp: Date.now() + (v ? 30000 : 10000) });
   if (streamsCache.size > 80) streamsCache.delete(streamsCache.keys().next().value);
   return v;
+}
+
+async function jellyfinChannels(lists, oauth, pseudo) {
+  const loads = await Promise.allSettled(lists.map(async key => {
+    if (key === 'suivies') {
+      try { return await followedAll(oauth); }
+      catch (e) { noteRevoked(e, pseudo, oauth); throw e; }
+    }
+    const lives = key === 'fr' ? await frenchStreams('') : await liveStreams('');
+    if (!lives || (key === 'top' && !lives.length)) throw new Error('Catalogue Twitch indisponible');
+    return lives.map(({ login, info }) => ({
+      login, name: info.name, avatar: info.avatar,
+      live: { title: info.title, game: { displayName: info.game } },
+    }));
+  }));
+  if (loads.every(result => result.status === 'rejected')) throw loads[0].reason;
+  const channels = new Map();
+  loads.forEach((result, i) => {
+    if (result.status !== 'fulfilled') return;
+    const { label, limit } = jellyfin.LISTS[lists[i]];
+    const list = result.value.filter(c => LOGIN_RE.test(c.login)).slice(0, limit);
+    for (const channel of list) {
+      const previous = channels.get(channel.login);
+      if (previous) {
+        if (typeof channel.live === 'object') previous.live = channel.live;
+      } else {
+        channels.set(channel.login, { ...channel, group: label });
+      }
+    }
+  });
+  return [...channels.values()];
 }
 const norm = t => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
 const gameOf = async q => { const k = norm(q); if (k.length < 3) return null; if (ALIAS[k]) return ALIAS[k]; const L = await Promise.race([gameList(), new Promise(r => setTimeout(() => r(GAMES), 2500))]); return L.find(x => norm(x) === k) || L.find(x => norm(x).includes(k)) || null; }; // null : ce n'est pas un jeu connu → recherche de chaîne
@@ -2021,7 +2053,8 @@ async function handler(req, res) {
     res.on('finish', () => line('OK   ')); res.on('close', () => { if (!res.writableFinished) line('COUPÉ'); });
   }
   try {
-    let seg = new URL(req.url, 'http://x').pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    const requestUrl = new URL(req.url, 'http://x');
+    let seg = requestUrl.pathname.split('/').filter(Boolean).map(decodeURIComponent);
     // adresse personnelle : /c/<pseudo>/<réglages>/... (le pseudo et les réglages voyagent dans l'adresse)
     let cfg = cfgLib.DEFAULTS, base = '', auth = null, alertCatalog = null, esw = null;
     if (seg[0] === 'c' && seg.length >= 3) { pseudo = cfgLib.cleanPseudo(seg[1]); cfg = cfgLib.decode(seg[2]) || cfgLib.DEFAULTS; auth = cfg.hevc && cfg.tok ? sealLib.open(cfg.tok) : null; base = '/c/' + encodeURIComponent(seg[1]) + '/' + seg[2]; seg = seg.slice(3); }
@@ -2029,7 +2062,7 @@ async function handler(req, res) {
       if (!seg[2]) return send(res, 302, 'text/plain', '', { Location: '/u/' + seg[1] + '/configure' });
       if (seg[2] !== 'configure') {
         const p = await loadProfile(seg[1]);
-        if (!p) return send(res, 404, 'text/plain; charset=utf-8', 'Profil introuvable : crée un nouveau lien sur /config');
+        if (!p) return send(res, 404, 'text/plain; charset=utf-8', 'Profil introuvable : crée un nouveau lien sur /config', { 'Cache-Control': 'no-store' });
         pseudo = p.pseudo; cfg = p.cfg; auth = cfg.hevc && cfg.tok ? sealLib.open(cfg.tok) : null; base = '/u/' + seg[1];
       }
       seg = seg.slice(2);
@@ -2071,7 +2104,8 @@ async function handler(req, res) {
     if (originOf(req).startsWith('https://')) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     // CORS ouvert (*) seulement pour ce dont Stremio a besoin (manifeste, catalogues, flux, lecture) : jamais pour /api ni /admin,
     // sinon n'importe quel site web pourrait faire appeler ces routes par ses visiteurs. Les pages de l'addon s'appellent elles-mêmes (même origine).
-    if (seg[0] !== 'api' && seg[0] !== 'admin') res.setHeader('Access-Control-Allow-Origin', '*');
+    const isJellyfin = seg[0]?.toLowerCase() === 'jellyfin';
+    if (seg[0] !== 'api' && seg[0] !== 'admin' && !isJellyfin) res.setHeader('Access-Control-Allow-Origin', '*');
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     if (await adminRoute(req, res, seg)) return;
     if (await kickRoute(req, res, seg)) return; // /kicktest : page de test Kick (mot de passe du dashboard)
@@ -2084,6 +2118,43 @@ async function handler(req, res) {
     if (['stream', 'catalog', 'p', 'manifest.json'].includes(seg[0])) store.uniq(dev);
 
     if (!seg.length) return send(res, 302, 'text/plain; charset=utf-8', '', { Location: '/config', 'Cache-Control': 'no-store' }); // accueil : redirige vers la page de configuration
+    if (isJellyfin) {
+      const headers = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' };
+      const plain = 'text/plain; charset=utf-8';
+      if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, plain, 'Méthode non autorisée', { ...headers, Allow: 'GET, HEAD' });
+      if (!base && seg.length === 1) {
+        const lists = Object.entries(jellyfin.LISTS).map(([key, { label }]) =>
+          '<label class="choice"><input type="checkbox" name="liste" value="' + key + '"' +
+          (jellyfin.DEFAULT_LISTS.includes(key) ? ' checked' : '') + '> ' + escH(label) + '</label>').join('');
+        const fields = { NAME: escH(SS.name), COLOR: SS.color, V: SS.logoV, LISTS: lists };
+        const html = rawPage('jellyfin.html').replace(/\{\{(NAME|COLOR|V|LISTS)\}\}/g, (_, key) => fields[key]);
+        return send(res, 200, 'text/html; charset=utf-8', html, { ...headers, 'Content-Security-Policy': CONFIG_CSP });
+      }
+      if (!base.startsWith('/u/') || seg.length !== 2 || !['playlist.m3u', 'guide.xml'].includes(seg[1])) {
+        return send(res, 404, plain, 'Adresse Jellyfin introuvable. Ouvre /Jellyfin pour obtenir les liens de ton profil.', headers);
+      }
+      if (F.maint) return send(res, 503, plain, F.maintMsg || 'Addon en maintenance', headers);
+      const lists = jellyfin.parseLists(requestUrl.searchParams);
+      if (!lists.length) return send(res, 400, plain, 'Choisis au moins une liste : suivies, fr ou top.', headers);
+      const oauth = F.followed && lists.includes('suivies') && cfg.tok ? sealLib.open(cfg.tok) : null;
+      const enabled = lists.filter(key => key === 'suivies' ? oauth : F.catalog);
+      if (!enabled.length) {
+        const message = lists.includes('suivies') && F.followed ? 'Lie ton compte Twitch à ton profil sur /config.' : 'Les listes choisies sont désactivées sur ce serveur.';
+        return send(res, 400, plain, message, headers);
+      }
+      const m3u = seg[1] === 'playlist.m3u';
+      const type = m3u ? 'application/vnd.apple.mpegurl; charset=utf-8' : 'application/xml; charset=utf-8';
+      if (req.method === 'HEAD') { res.writeHead(200, { ...headers, 'Content-Type': type }); return res.end(); }
+      try {
+        const channels = await jellyfinChannels(enabled, oauth, pseudo);
+        const body = m3u ? jellyfin.playlist(channels, originOf(req) + base, lists) :
+          jellyfin.guide(channels, await jellyfin.guideData(channels, gqlRaw), { name: SS.name });
+        return send(res, 200, type, body, headers);
+      } catch (e) {
+        if (e.revoked) return send(res, 403, plain, 'Relie ton compte Twitch sur /config.', headers);
+        return send(res, 503, plain, 'Impossible de charger les chaînes Twitch pour le moment.', headers);
+      }
+    }
     if (seg[0] === 'logo.png') {
       const S = await siteLib.load(); let buf = null, type = 'image/png';
       if (S.logoV) { try { const m = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec((await store.getKey('logo')) || ''); if (m) { type = m[1]; buf = Buffer.from(m[2], 'base64'); } } catch { /* logo par défaut */ } }

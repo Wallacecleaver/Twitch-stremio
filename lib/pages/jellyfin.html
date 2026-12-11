@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>{{NAME}} · Jellyfin</title>
+<link rel="icon" href="/logo.svg">
+<style>
+:root{color-scheme:dark;--accent:{{COLOR}};--bg:#0e0d16;--panel:#1a1727;--line:#39314b;--text:#f7f4ff;--muted:#c0b7d0}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--text);font:16px/1.5 system-ui,sans-serif;background:radial-gradient(50rem 30rem at 90% 0%,#33234e,transparent 70%),var(--bg)}
+main{max-width:740px;margin:auto;padding:36px 16px 48px}
+header{display:flex;align-items:center;gap:14px;margin-bottom:24px}
+header img{width:48px;height:48px;border-radius:12px}
+h1{margin:0;font-size:clamp(23px,5vw,32px);line-height:1.15}
+header p{margin:6px 0 0;color:var(--muted)}
+section{padding:clamp(14px,4vw,24px);margin-bottom:14px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
+h2{margin:0 0 12px;font-size:19px}
+label,legend{font-weight:600}
+.help{margin:6px 0 12px;color:var(--muted);font-size:.875rem}
+a{color:#d9bdff}
+input[type=text]{min-width:0;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#100e19;color:var(--text);font:inherit}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+fieldset{margin:16px 0 0;padding:0;border:0}
+.choice{display:block;width:fit-content;padding:4px 0;font-weight:400;cursor:pointer}
+.choice input{margin:0 6px 0 0;accent-color:var(--accent)}
+.row{display:flex;gap:8px;margin:6px 0 12px}
+.row input{font-family:ui-monospace,Consolas,monospace;font-size:.875rem}
+button{padding:9px 13px;border:1px solid var(--line);border-radius:9px;background:#30253f;color:var(--text);font:inherit;font-weight:600;cursor:pointer}
+button:disabled{opacity:.65;cursor:wait}
+.status{margin:8px 0 0;color:var(--muted);font-size:.875rem}
+.status:empty{display:none}
+.error{color:#ffb0ba}
+ol{margin:0;padding-left:22px}li+li{margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="/logo.png?v={{V}}" alt="">
+    <div><h1>{{NAME}} pour Jellyfin</h1><p>Tes chaînes Twitch dans la TV en direct.</p></div>
+  </header>
+
+  <section>
+    <h2>Choisir les chaînes</h2>
+    <label for="manifest">Lien d’installation Stremio ou identifiant du profil</label>
+    <p id="profile-help" class="help">Utilise le lien personnel <code>…/u/…/manifest.json</code> créé sur <a href="/config">la page de configuration</a>.</p>
+    <input id="manifest" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="profile-help">
+    <fieldset><legend>Listes à inclure</legend>{{LISTS}}</fieldset>
+    <p class="help">Les chaînes suivies nécessitent un compte Twitch lié au profil.</p>
+    <p class="status error" id="selection" role="status"></p>
+  </section>
+
+  <section id="links" hidden>
+    <h2>Adresses à ajouter</h2>
+    <label for="m3u">Liste des chaînes (M3U)</label>
+    <div class="row"><input id="m3u" type="text" readonly><button type="button" data-copy="m3u" aria-label="Copier la playlist M3U">Copier</button></div>
+    <label for="xmltv">Guide des programmes (XMLTV)</label>
+    <div class="row"><input id="xmltv" type="text" readonly><button type="button" data-copy="xmltv" aria-label="Copier le guide XMLTV">Copier</button></div>
+    <p class="help">Garde ces adresses privées. Elles contiennent l’identifiant de ton profil.</p>
+    <button type="button" id="test">Vérifier les adresses</button>
+    <p class="status" id="status" role="status"></p>
+  </section>
+
+  <section>
+    <h2>Dans Jellyfin</h2>
+    <ol>
+      <li>Dans <strong>Tableau de bord → TV en direct</strong>, ajoute un tuner de type <strong>M3U</strong> avec l’adresse de la liste des chaînes.</li>
+      <li>Ajoute un fournisseur de guide TV de type <strong>XMLTV</strong> avec l’adresse du guide.</li>
+      <li>Actualise le guide. Si des programmes manquent, ouvre <strong>Associer les chaînes</strong> dans le menu du fournisseur XMLTV.</li>
+    </ol>
+    <p class="help">Les listes de lives changent au fil des actualisations. Les chaînes suivies restent disponibles dans le guide lorsqu’elles sont hors ligne.</p>
+    <p class="help">Sur Polyfin, utilise ces mêmes adresses dans une <a href="https://moodiness.github.io/polyfin/docs/iptv" target="_blank" rel="noopener noreferrer">source IPTV M3U</a>.</p>
+  </section>
+</main>
+<script>
+const manifest = document.getElementById('manifest');
+const links = document.getElementById('links');
+const selection = document.getElementById('selection');
+const status = document.getElementById('status');
+const m3u = document.getElementById('m3u');
+const xmltv = document.getElementById('xmltv');
+const test = document.getElementById('test');
+const boxes = [...document.querySelectorAll('input[name=liste]')];
+let verification;
+
+function profileId(value) {
+  if (/^[A-Za-z0-9_-]{16,40}$/.test(value)) return value;
+  try {
+    const url = new URL(value, location.origin);
+    if (!['http:', 'https:', 'stremio:'].includes(url.protocol)) return '';
+    return /^\/u\/([A-Za-z0-9_-]{16,40})\/manifest\.json\/?$/.exec(url.pathname)?.[1] || '';
+  } catch { return ''; }
+}
+
+function update() {
+  verification?.abort();
+  test.disabled = false;
+  status.textContent = '';
+  const value = manifest.value.trim();
+  const id = profileId(value);
+  const lists = boxes.filter(box => box.checked).map(box => box.value);
+  links.hidden = !id || !lists.length;
+  selection.textContent = value && !id ? 'Ce lien ne correspond pas à un profil enregistré.' :
+    !lists.length ? 'Coche au moins une liste.' : '';
+  if (links.hidden) { m3u.value = ''; xmltv.value = ''; return; }
+  const base = location.origin + '/u/' + id + '/Jellyfin/';
+  const query = '?listes=' + lists.join(',');
+  m3u.value = base + 'playlist.m3u' + query;
+  xmltv.value = base + 'guide.xml' + query;
+}
+
+manifest.addEventListener('input', update);
+boxes.forEach(box => box.addEventListener('change', update));
+document.querySelectorAll('[data-copy]').forEach(button => button.addEventListener('click', async () => {
+  const field = document.getElementById(button.dataset.copy);
+  try { await navigator.clipboard.writeText(field.value); }
+  catch { field.select(); if (!document.execCommand('copy')) return; }
+  button.textContent = 'Copié';
+  setTimeout(() => { button.textContent = 'Copier'; }, 1500);
+}));
+
+async function load(url, signal) {
+  const response = await fetch(url, { signal });
+  const body = await response.text();
+  if (!response.ok) throw new Error(body.slice(0, 180) || 'Erreur HTTP ' + response.status);
+  return body;
+}
+
+test.addEventListener('click', async () => {
+  const controller = verification = new AbortController();
+  test.disabled = true;
+  status.classList.remove('error');
+  status.textContent = 'Vérification en cours…';
+  try {
+    const playlist = await load(m3u.value, controller.signal);
+    const guide = await load(xmltv.value, controller.signal);
+    const doc = new DOMParser().parseFromString(guide, 'application/xml');
+    if (!playlist.startsWith('#EXTM3U') || doc.documentElement.localName !== 'tv') throw new Error('Format de liste ou de guide inattendu.');
+    const count = (playlist.match(/^#EXTINF:/gm) || []).length;
+    status.textContent = count ? count + (count === 1 ? ' chaîne trouvée' : ' chaînes trouvées') + '. Guide XMLTV accessible.' :
+      'Le guide est accessible. Aucune chaîne ne figure dans les listes choisies.';
+  } catch (error) {
+    if (controller.signal.aborted) return;
+    status.classList.add('error');
+    status.textContent = 'Vérification impossible. ' + error.message;
+  } finally {
+    if (verification === controller) test.disabled = false;
+  }
+});
+update();
+</script>
+</body>
+</html>
