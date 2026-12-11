@@ -2122,10 +2122,17 @@ async function handler(req, res) {
       const headers = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' };
       const plain = 'text/plain; charset=utf-8';
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, plain, 'Méthode non autorisée', { ...headers, Allow: 'GET, HEAD' });
+      if (!base && seg.length === 2 && seg[1] === 'salon.webp') {
+        return send(res, 200, 'image/webp', asset('jellyfin-salon.webp'), { 'Cache-Control': 'public, max-age=86400' });
+      }
+      if (!base && seg.length === 2 && seg[1] === 'setup.js') {
+        return send(res, 200, 'application/javascript; charset=utf-8', rawPage('jellyfin.js'), { 'Cache-Control': 'no-cache' });
+      }
       if (!base && seg.length === 1) {
-        const lists = Object.entries(jellyfin.LISTS).map(([key, { label }]) =>
+        const lists = Object.entries(jellyfin.LISTS).map(([key, { label, hint }]) =>
           '<label class="choice"><input type="checkbox" name="liste" value="' + key + '"' +
-          (jellyfin.DEFAULT_LISTS.includes(key) ? ' checked' : '') + '> ' + escH(label) + '</label>').join('');
+          (jellyfin.DEFAULT_LISTS.includes(key) ? ' checked' : '') + '><span class="choice-title">' + escH(label) +
+          '</span><span class="choice-help">' + escH(hint) + '</span></label>').join('');
         const fields = { NAME: escH(SS.name), COLOR: SS.color, V: SS.logoV, LISTS: lists };
         const html = rawPage('jellyfin.html').replace(/\{\{(NAME|COLOR|V|LISTS)\}\}/g, (_, key) => fields[key]);
         return send(res, 200, 'text/html; charset=utf-8', html, { ...headers, 'Content-Security-Policy': CONFIG_CSP });
