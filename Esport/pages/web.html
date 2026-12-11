@@ -79,11 +79,18 @@ form.link { display:grid; gap:10px; max-width:460px; margin-top:12px; }
   #comps .comp:only-child .crests { margin-top:0; }
 }
 .later-title { margin:26px 0 12px; font-size:1.2rem; color:var(--muted); }
-.comps.later { grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:10px; }
-.later .comp { background:transparent; border-style:dashed; }
-.later .comp[aria-pressed=true] { background:var(--surface); border-style:solid; }
-.later .comp b { font-size:1.1rem; }
-.later .body { padding:14px; }
+.comps.later { grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); }
+.later .comp { position:relative; padding:20px; gap:16px; background:linear-gradient(150deg,color-mix(in srgb,var(--accent) 13%,var(--surface)),var(--surface) 60%); }
+.later .top { display:flex; gap:14px; align-items:flex-start; }
+.later .icon { display:grid; place-items:center; width:50px; height:50px; flex:none; border-radius:13px; background:color-mix(in srgb,var(--accent) 20%,#0d0b16); color:var(--accent); }
+.later .icon svg { width:28px; height:28px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+.later .comp b { display:block; font-size:1.25rem; margin-bottom:4px; }
+.later .desc { display:block; color:var(--muted); font-size:.84rem; }
+.later .foot { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:auto; padding-top:14px; border-top:1px solid var(--line); font-size:.83rem; }
+.later .soon { color:var(--muted); }
+.later .go { padding:6px 12px; border-radius:8px; border:1px solid var(--line); background:#0d0b16; font-weight:600; white-space:nowrap; }
+.later .comp:hover .go { border-color:var(--accent); }
+.later .comp[aria-pressed=true] .go,.later .go.on { background:var(--accent); border-color:var(--accent); color:var(--ink); }
 .tools { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:16px 0; }
 .tools input[type=search] { max-width:280px; }
 .filters { display:flex; flex-wrap:wrap; gap:6px; }
@@ -228,7 +235,7 @@ function renderGames() {
     const button = el('button', { type: 'button', className: 'game', onclick: () => openGame(g.id) },
       ESPORT_LOGOS[g.id] && el('img', { src: ESPORT_LOGOS[g.id], alt: '' }),
       el('span', {}, el('b', { textContent: g.name }),
-        el('small', { textContent: count ? count + (count > 1 ? ' tournois suivis' : ' tournoi suivi') : g.comps.length + ' tournois' })));
+        el('small', { textContent: count ? count + (count > 1 ? ' tournois suivis' : ' tournoi suivi') : g.comps.filter(listed).length + ' tournois' })));
     button.dataset.id = button.dataset.focus = g.id;
     return setPressed(button, g.id === game);
   }));
@@ -262,12 +269,28 @@ function compCard(c) {
   return setPressed(button, c.id === comp);
 }
 
-// Tournoi de la saison sans date publiée : carte sobre, qu'on peut suivre à l'avance.
+// Icônes des cartes sans date : qualifications, trophée, coupe du monde, ligue.
+const ICONS = {
+  open: '<path d="M3 4h5v6H3M3 14h5v6H3M8 7h5v10H8M13 12h8"/>',
+  cup: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4v1a4 4 0 0 0 4 4M16 6h4v1a4 4 0 0 1-4 4M12 13v4M8 20h8M10 17h4v3"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  league: '<path d="M5 6h14v14H5zM5 10h14M9 3v5M15 3v5M9 14h2M13 14h2M9 17h2"/>',
+};
+const iconOf = id => ICONS[/ewc/.test(id) ? 'globe' : /open|qual/.test(id) ? 'open' : /major|world|worlds|intl|lolw/.test(id) ? 'cup' : 'league'];
+// Cartes retirées tant qu'elles n'ont pas de date (elles réapparaissent dès qu'un calendrier est publié).
+const HIDDEN_UNDATED = new Set(['rlworld']);
+const listed = c => !HIDDEN_UNDATED.has(c.id) || choice.follow[c.id];
+
+// Tournoi de la saison sans date publiée : on peut le suivre à l'avance.
 function laterCard(c) {
   const followed = choice.follow[c.id];
   const button = el('button', { type: 'button', className: 'comp', onclick: () => openComp(c.id) },
-    el('span', { className: 'body' }, el('b', { textContent: c.name }), el('span', { className: 'desc', textContent: c.desc }),
-      followed && el('span', { className: 'mine', textContent: '✓ Suivi' + (followed.length ? ' : ' + followed.map(t => t.name).join(', ') : '') })));
+    el('span', { className: 'top' },
+      el('span', { className: 'icon', innerHTML: '<svg viewBox="0 0 24 24" aria-hidden="true">' + iconOf(c.id) + '</svg>' }),
+      el('span', {}, el('b', { textContent: c.name }), el('span', { className: 'desc', textContent: c.desc }))),
+    el('span', { className: 'foot' },
+      el('span', { className: followed?.length ? 'mine' : 'soon', textContent: followed?.length ? followed.map(t => t.name).join(', ') : 'Bientôt au calendrier' }),
+      el('span', { className: 'go' + (followed ? ' on' : ''), textContent: followed ? '✓ Suivi' : 'Suivre à l’avance' })));
   button.dataset.focus = c.id;
   return setPressed(button, c.id === comp);
 }
@@ -280,7 +303,7 @@ function renderComps() {
   const ready = seasons.has(game);
   const list = compsOf(game);
   const dated = !ready ? list : list.filter(c => o[c.id]).sort((a, b) => o[a.id].rank - o[b.id].rank || (o[a.id].rank === 2 ? o[b.id].when - o[a.id].when : o[a.id].when - o[b.id].when));
-  const later = ready ? list.filter(c => !o[c.id]) : [];
+  const later = ready ? list.filter(c => !o[c.id] && listed(c)) : [];
   $('comps-title').textContent = ready ? 'Saison ' + seasons.get(game) : 'Le tournoi';
   $('comps').replaceChildren(...dated.map(compCard));
   $('later-title').hidden = $('later').hidden = !later.length;
