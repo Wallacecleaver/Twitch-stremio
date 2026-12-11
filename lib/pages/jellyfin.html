@@ -4,223 +4,303 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <meta name="theme-color" content="#100d18">
+  <meta name="theme-color" content="#080910">
   <title>{{NAME}} · Jellyfin</title>
   <link rel="icon" href="/logo.svg">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&amp;family=Geist:wght@400;500;600;700&amp;display=swap">
   <style>
     :root {
       color-scheme: dark;
       --theme: {{COLOR}};
-      --accent: color-mix(in srgb, var(--theme) 45%, #e8dbff);
-      --bg: #100d18;
-      --surface: #181420;
-      --field: #12101a;
-      --line: #352c44;
-      --text: #f9f5ff;
-      --muted: #beb3ce;
-      --quiet: #a396b5;
-      --good: #8be4c0;
-      --error: #ffafbf;
-      --radius: 22px;
+      --ink: #080910;
+      --panel: #10121e;
+      --input: #090b15;
+      --line: #292e46;
+      --text: #f1f3ff;
+      --muted: #b7bdd3;
+      --quiet: #969eb8;
+      --cyan: #a4efff;
+      --violet: color-mix(in srgb, var(--theme) 50%, #d7d2ff);
+      --error: #ffb0ca;
+      --success: #8cebc9;
+      --mono: ui-monospace, Consolas, monospace;
+      --display: 'Space Grotesk', 'Geist', system-ui, sans-serif;
     }
     *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
+    html { scroll-padding-top: 20px; }
     body {
       margin: 0;
       min-height: 100vh;
-      background: radial-gradient(65rem 38rem at 85% 0, #241831, transparent 75%), var(--bg);
+      background: radial-gradient(52rem 35rem at 52% 12rem, #161331, transparent 80%), var(--ink);
       color: var(--text);
-      font: 400 15px/1.5 'DM Sans', system-ui, sans-serif;
+      font: 400 15px/1.5 'Geist', system-ui, sans-serif;
     }
-    button, input { font: inherit; }
+    :where(h1, h2, h3, p) { margin: 0; }
+    :where(button, input) { font: inherit; }
+    :where(a, button, input, summary, [tabindex]):focus-visible { outline: 2px solid var(--cyan); outline-offset: 4px; }
+    a { color: var(--cyan); text-underline-offset: 4px; }
     button { cursor: pointer; }
     button:disabled { cursor: default; }
-    a { color: var(--accent); text-underline-offset: 3px; }
-    :where(a, button, input, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-    .wrap { width: min(1184px, calc(100% - 64px)); margin-inline: auto; }
-    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 76px; }
-    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 15px; font-weight: 700; }
-    .brand img { flex: none; width: 34px; height: 34px; border-radius: 9px; }
+    .wrap { width: min(1280px, calc(100% - 64px)); margin-inline: auto; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 74px; }
+    .brand { display: flex; min-width: 0; align-items: center; gap: 11px; font: 700 16px/1 var(--display); }
+    .brand img { flex: none; width: 35px; height: 35px; border-radius: 9px; }
     .brand span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .brand .product { color: var(--muted); font-weight: 500; }
-    .brand .product::before { content: '/'; color: var(--quiet); margin-inline: 3px 11px; }
-    .back { color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 700; white-space: nowrap; }
-    .back:hover { color: var(--text); }
-    .back .arrow { margin-right: 5px; }
+    .brand .product { color: var(--quiet); font-weight: 500; }
+    .brand .product::before { content: '/'; margin-inline: 1px 9px; color: var(--violet); }
+    .nav { display: flex; align-items: center; gap: 10px clamp(13px, 2.4vw, 29px); }
+    .nav a { flex: none; color: var(--muted); font-size: 13px; font-weight: 600; text-decoration: none; }
+    .nav a:hover { color: var(--cyan); }
+    .nav a:last-child { padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px; }
     .hero {
-      isolation: isolate;
       position: relative;
-      display: flex;
+      isolation: isolate;
+      display: grid;
       align-items: center;
-      min-height: 322px;
+      min-height: clamp(330px, 30vw, 413px);
       overflow: hidden;
-      padding: clamp(24px, 5vw, 64px);
-      border: 1px solid #49335f;
-      border-radius: 28px;
-      background: #191022;
+      padding: clamp(26px, 4vw, 59px);
+      border: 1px solid #353651;
+      border-radius: 23px;
+      background: #080910;
     }
     .hero img {
       position: absolute;
+      z-index: -3;
       inset: 0 0 0 auto;
-      width: 76%;
+      width: 62%;
       height: 100%;
       object-fit: cover;
-      object-position: center 34%;
-      z-index: -2;
+      object-position: center;
     }
     .hero::after {
       position: absolute;
+      z-index: -2;
       inset: 0;
-      z-index: -1;
       content: '';
-      background: linear-gradient(90deg, #191022 18%, #191022ef 34%, #19102250 59%, transparent 76%);
+      background: linear-gradient(90deg, #0b0b16 14%, #0b0b16e8 26%, #0b0b1680 44%, transparent 62%);
     }
-    h1, h2, p { margin: 0; }
-    h1 { font-size: clamp(36px, 5.1vw, 68px); font-weight: 700; line-height: .99; letter-spacing: -.065em; }
-    h1 span { display: block; color: var(--accent); }
-    .hero p { max-width: 37ch; margin-top: 21px; color: #ded2ec; font-size: clamp(14px, 1.6vw, 17px); line-height: 1.55; }
-    .workspace { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr); align-items: start; gap: 20px; margin-block: 20px 34px; }
-    .card { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-    .block { padding: clamp(18px, 2.45vw, 29px); }
-    .block + .block { border-top: 1px solid var(--line); }
-    h2 { font-size: 23px; font-weight: 700; line-height: 1.15; letter-spacing: -.034em; }
-    .label-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin: 22px 0 8px; }
-    .label-row a { font-size: 13px; font-weight: 700; }
-    .label-row label, legend { font-size: 14px; font-weight: 700; }
-    .entry { display: flex; gap: 8px; }
-    .text-input {
-      min-width: 0;
-      width: 100%;
-      min-height: 44px;
-      padding: 10px 12px;
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      background: var(--field);
-      color: var(--text);
+    .hero::before {
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      content: '';
+      pointer-events: none;
+      background: linear-gradient(90deg, transparent, #bba8ff, #76e4ff, transparent) top / 100% 1px no-repeat,
+        repeating-linear-gradient(90deg, #a4afff09 0 1px, transparent 1px 36px),
+        repeating-linear-gradient(#a4afff09 0 1px, transparent 1px 36px);
+      mask-image: linear-gradient(90deg, #000, #0009 44%, transparent 76%);
     }
-    .text-input::placeholder { color: var(--quiet); }
-    .text-input[aria-invalid=true] { border-color: var(--error); }
-    .text-input:disabled { color: var(--quiet); opacity: 1; }
-    .button {
+    .hero-copy { max-width: 630px; }
+    h1 { font: 700 clamp(46px, 6.05vw, 82px)/.99 var(--display); letter-spacing: -.078em; }
+    h1 span {
+      display: block;
+      width: fit-content;
+      padding: 0 .11em .04em 0;
+      background: linear-gradient(91deg, #d6b7ff 2%, #aebaff 59%, #a3f1ff 97%);
+      background-clip: text;
+      color: transparent;
+    }
+    .hero p { max-width: 41ch; margin-top: 15px; color: #d3d7ee; font-size: clamp(14px, 1.5vw, 17px); }
+    .cta, .button {
+      display: inline-flex;
       flex: none;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
       min-height: 42px;
-      padding: 9px 13px;
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      background: #241d31;
+      padding: 8px 13px;
+      border: 1px solid #353950;
+      border-radius: 8px;
+      background: #171b2c;
       color: var(--text);
       font-size: 13px;
       font-weight: 700;
+      text-decoration: none;
     }
-    .button:hover:not(:disabled) { background: #332645; }
-    .button:disabled { color: var(--quiet); background: #1b1624; }
-    .primary { padding-inline: 16px; border-color: transparent; background: var(--accent); color: #1a1127; }
-    .primary:hover:not(:disabled) { background: #e8d8ff; }
-    fieldset { min-width: 0; margin: 21px 0 0; padding: 0; border: 0; }
+    .button:hover:not(:disabled) { border-color: #7793b8; background: #242d45; }
+    .button:disabled { border-color: #292d40; background: #141622; color: var(--quiet); }
+    .cta { margin-top: 21px; padding-inline: 15px; border-color: #7180a7; background: #161a2d; }
+    .cta:hover { background: #21314b; color: var(--cyan); }
+    .cta .arrow { color: var(--cyan); }
+    .console {
+      margin-top: 16px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: linear-gradient(132deg, #151329, var(--panel) 54%, #0d1620 140%);
+    }
+    .console-grid { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); }
+    .work-area { min-width: 0; padding: clamp(17px, 2.4vw, 30px); }
+    .work-area + .work-area { border-left: 1px solid var(--line); }
+    h2 { font: 700 clamp(23px, 2.2vw, 31px)/1.13 var(--display); letter-spacing: -.052em; }
+    h3 { font: 700 17px/1.21 var(--display); letter-spacing: -.028em; }
+    .label-row, .panel-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+    .label-row { margin: 20px 0 8px; }
+    .label-row a { font-size: 13px; font-weight: 600; }
+    .label-row label, legend { font-size: 14px; font-weight: 700; }
+    .entry { display: flex; min-width: 0; gap: 7px; }
+    .text-input {
+      min-width: 0;
+      width: 100%;
+      min-height: 43px;
+      padding: 9px 11px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--input);
+      color: var(--text);
+    }
+    .text-input::placeholder, .text-input:disabled { color: var(--quiet); opacity: 1; }
+    .text-input[aria-invalid=true] { border-color: var(--error); }
+    .status { margin-top: 8px; color: var(--muted); font-size: 13px; }
+    .status:empty { display: none; }
+    .status[data-state=error] { color: var(--error); }
+    .status[data-state=success] { color: var(--success); }
+    .profile-state { flex: none; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font: 600 11px/1.2 var(--mono); }
+    .profile-state::before { width: 7px; height: 7px; border-radius: 50%; background: #77819f; content: ''; }
+    .profile-state[data-state=success] { color: var(--cyan); }
+    .profile-state[data-state=success]::before { background: var(--cyan); box-shadow: 0 0 11px #7ce5ff; }
+    fieldset { min-width: 0; margin: 19px 0 0; padding: 0; border: 0; }
     legend { margin-bottom: 8px; }
-    .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
     .choice {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
       align-content: start;
-      gap: 3px 8px;
-      padding: 12px 10px;
+      gap: 3px 7px;
+      padding: 10px;
       border: 1px solid var(--line);
-      border-radius: 11px;
-      background: #15111d;
+      border-radius: 9px;
+      background: #0c0e18;
       cursor: pointer;
     }
-    .choice:has(input:checked) { border-color: color-mix(in srgb, var(--theme) 70%, #3b2b4d); background: #251b34; }
-    .choice input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
-    .choice-title { font-size: 13px; font-weight: 700; line-height: 1.45; }
+    .choice:hover { border-color: #606d99; }
+    .choice:has(input:checked) { border-color: #615694; background: linear-gradient(140deg, #252044, #19192b); }
+    .choice input { width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--violet); cursor: pointer; }
+    .choice-title { font-size: 12px; font-weight: 700; line-height: 1.4; }
     .choice-help { grid-column: 2; color: var(--muted); font-size: 12px; line-height: 1.4; }
-    .status { margin-top: 10px; color: var(--muted); font-size: 13px; }
-    .status:empty { display: none; }
-    .status[data-state=error] { color: var(--error); }
-    .status[data-state=success] { color: var(--good); }
-    .links { display: grid; gap: 13px; margin-top: 17px; }
-    .output label { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; font-size: 14px; font-weight: 700; }
-    .format { color: var(--accent); font: 600 11px/1 ui-monospace, Consolas, monospace; }
-    .output .text-input { font: 400 12px/1.4 ui-monospace, Consolas, monospace; }
-    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 11px 14px; margin-top: 16px; }
-    .private { flex: 1 1 180px; color: var(--quiet); font-size: 12px; }
-    .preview { margin-top: 12px; padding: 0; max-height: 247px; overflow: auto; list-style: none; border: 1px solid var(--line); border-radius: 11px; background: var(--field); }
-    .preview li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 8px; padding: 9px 12px; font-size: 13px; }
+    .links { display: grid; gap: 10px; margin-top: 18px; }
+    .output { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 9px; align-items: end; }
+    .output .format {
+      display: grid;
+      min-height: 43px;
+      place-items: center;
+      border: 1px solid #36405b;
+      border-radius: 8px;
+      background: #151d2e;
+      color: var(--cyan);
+      font: 600 12px/1 var(--mono);
+    }
+    .output:nth-child(2) .format { border-color: #453b68; background: #20192f; color: #d3baff; }
+    .output label { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; }
+    .output .text-input, #search-channels { font: 400 12px/1.4 var(--mono); }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 13px; margin-top: 14px; }
+    .primary { border-color: #a8c8ed; background: linear-gradient(105deg, #c0b3ff, #9ae9ff); color: #0c1220; }
+    .primary:hover:not(:disabled) { border-color: #edf6ff; background: #c1eaff; }
+    .private { flex: 1 1 165px; color: var(--quiet); font-size: 12px; }
+    .monitor { border-top: 1px solid var(--line); background: #0d101b; border-radius: 0 0 18px 18px; }
+    .monitor-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+    #search-channels { width: min(100%, 290px); }
+    .preview { margin: 12px 0 0; padding: 0; max-height: 267px; overflow: auto; border: 1px solid var(--line); border-radius: 9px; background: var(--input); list-style: none; }
+    .preview li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; padding: 9px 12px; font-size: 13px; }
     .preview li + li { border-top: 1px solid var(--line); }
     .preview :is(strong, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .preview span { color: var(--muted); }
-    .platforms { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 17px 0 18px; border-radius: 11px; background: var(--field); }
-    .platforms button { min-height: 38px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 700; }
-    .platforms button[aria-pressed=true] { border-color: var(--line); background: #292036; color: var(--text); }
+    .install { margin-block: 34px 32px; }
+    .install-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .platforms { display: flex; gap: 5px; }
+    .platforms button { min-width: 86px; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; background: #101320; color: var(--muted); font: 700 13px/1 var(--display); }
+    .platforms button[aria-pressed=true] { border-color: #657ca8; background: #1b2940; color: var(--cyan); }
     .platforms button:hover { color: var(--text); }
-    .steps { display: grid; gap: 15px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
-    .steps li { position: relative; padding-left: 35px; color: var(--muted); font-size: 13px; counter-increment: step; }
+    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; margin: 14px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 13px; counter-reset: step; }
+    .steps li { position: relative; min-width: 0; padding: 15px 15px 15px 52px; color: var(--muted); font-size: 13px; counter-increment: step; }
+    .steps li + li { border-left: 1px solid var(--line); }
     .steps li::before {
-      content: counter(step);
       position: absolute;
-      inset: 0 auto auto 0;
+      inset: 16px auto auto 15px;
       display: grid;
+      width: 26px;
+      height: 26px;
       place-items: center;
-      width: 24px;
-      height: 24px;
-      border-radius: 8px;
-      background: #2b203a;
-      color: var(--accent);
-      font-size: 12px;
-      font-weight: 700;
+      border: 1px solid #3b426b;
+      border-radius: 7px;
+      background: #19192f;
+      color: var(--violet);
+      content: counter(step, decimal-leading-zero);
+      font: 600 11px/1 var(--mono);
     }
-    .steps strong { display: block; margin-bottom: 2px; color: var(--text); font-size: 14px; }
-    .docs { display: inline-block; margin: 17px 0 0 35px; font-size: 13px; font-weight: 700; }
-    details + details { margin-top: 12px; }
-    summary { cursor: pointer; color: var(--text); font-size: 13px; font-weight: 700; }
-    summary::marker { color: var(--accent); }
+    .steps strong { display: block; margin-bottom: 3px; color: var(--text); font-weight: 700; }
+    .docs { display: inline-block; margin-top: 10px; font-size: 13px; font-weight: 600; }
+    .help { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--line); }
+    summary { cursor: pointer; color: var(--text); font-size: 13px; font-weight: 600; }
+    summary::marker { color: var(--violet); }
     details p { margin-top: 6px; color: var(--muted); font-size: 13px; }
-    @media (max-width: 900px) {
+    @media (prefers-reduced-motion: no-preference) {
+      html { scroll-behavior: smooth; }
+      .hero img { animation: reveal 750ms ease-out both; }
+      @keyframes reveal { from { opacity: .35; transform: scale(1.025); } to { opacity: 1; transform: scale(1); } }
+      :where(a, button, .choice) { transition: color 140ms, background-color 140ms, border-color 140ms; }
+    }
+    @media (forced-colors: active) {
+      h1 span { background: none; color: CanvasText; }
+    }
+    @media (max-width: 1000px) {
       .wrap { width: calc(100% - 40px); }
-      .workspace { gap: 12px; }
-      .choices { grid-template-columns: 1fr; }
-      .choice { padding: 9px 11px; }
-      .choice-help { display: inline; }
+      .choice { padding: 8px 7px; }
+      .output { grid-template-columns: 50px minmax(0, 1fr); gap: 6px; }
     }
-    @media (max-width: 690px) {
-      .wrap { width: calc(100% - 32px); }
+    @media (max-width: 760px) {
+      .hero img { width: 86%; }
+      .hero::after { background: linear-gradient(90deg, #0b0b16 17%, #0b0b16dc 38%, transparent 80%); }
+      .console-grid { grid-template-columns: 1fr; }
+      .work-area + .work-area { border-top: 1px solid var(--line); border-left: 0; }
+      .steps { grid-template-columns: 1fr; }
+      .steps li + li { border-top: 1px solid var(--line); border-left: 0; }
+    }
+    @media (max-width: 520px) {
+      .wrap { width: calc(100% - 28px); }
       .topbar { min-height: 62px; }
-      .back .back-name { display: none; }
-      .hero { display: block; min-height: 385px; padding: 25px 22px; border-radius: 22px; }
-      .hero img { inset: auto 0 0; width: 100%; height: 66%; object-position: 72% 45%; }
-      .hero::after { background: linear-gradient(180deg, #191022 29%, #191022d4 43%, transparent 68%); }
-      .hero p { margin-top: 13px; }
-      .workspace { grid-template-columns: 1fr; margin-top: 12px; }
-    }
-    @media (max-width: 370px) {
-      .brand .product { display: none; }
-      .hero { min-height: 370px; }
-      .entry { gap: 5px; }
-      .button { padding-inline: 9px; }
+      .brand .product, .nav a:first-child, .nav .nav-brand { display: none; }
+      .hero { display: block; min-height: 416px; padding: 22px 19px; border-radius: 17px; }
+      .hero img { inset: auto 0 0; width: 100%; height: 60%; object-position: 76% center; }
+      .hero::after { background: linear-gradient(180deg, #0b0b16 31%, #0b0b16be 46%, transparent 72%); }
+      .hero p { margin-top: 10px; }
+      .cta { margin-top: 14px; }
+      h1 { font-size: clamp(35px, 9.5vw, 47px); }
+      .choices { grid-template-columns: 1fr; }
+      .choice { padding: 7px 9px; }
+      .choice-title, .choice-help { grid-column: 2; }
+      .output { grid-template-columns: minmax(0, 1fr); position: relative; }
+      .output .format { position: absolute; inset: 0 0 auto auto; min-height: auto; padding: 3px 5px; font-size: 10px; }
+      .preview li { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+      .help { grid-template-columns: 1fr; }
     }
   </style>
-  <script src="/Jellyfin/setup.js" defer></script>
+  <script src="/Jellyfin/setup.js?v=2" defer></script>
 </head>
 <body>
   <header class="topbar wrap">
-    <div class="brand"><img src="/logo.png?v={{V}}" alt="" width="34" height="34"><span>{{NAME}}</span><span class="product">Jellyfin</span></div>
-    <a class="back" href="/config"><span class="arrow" aria-hidden="true">←</span> Configuration<span class="back-name"> TwitchIO</span></a>
+    <div class="brand"><img src="/logo.png?v={{V}}" alt="" width="35" height="35"><span>{{NAME}}</span><span class="product">Jellyfin</span></div>
+    <nav class="nav" aria-label="Navigation">
+      <a href="#installation">Installation</a>
+      <a href="/config"><span aria-hidden="true">↗</span> Configuration<span class="nav-brand"> TwitchIO</span></a>
+    </nav>
   </header>
 
   <main class="wrap">
     <section class="hero" aria-labelledby="page-title">
-      <img src="/Jellyfin/salon.webp" alt="" width="1400" height="933" fetchpriority="high">
-      <div>
-        <h1 id="page-title">Tes lives Twitch<span>dans Jellyfin.</span></h1>
+      <img src="/Jellyfin/signal.webp" alt="" width="1400" height="933" fetchpriority="high">
+      <div class="hero-copy">
+        <h1 id="page-title">Twitch en direct.<span>Dans Jellyfin.</span></h1>
         <p>Retrouve tes chaînes suivies et les lives du moment dans la TV en direct, avec leur guide des programmes.</p>
+        <a class="cta" href="#configuration">Générer mes liens <span class="arrow" aria-hidden="true">↓</span></a>
       </div>
     </section>
 
-    <div class="workspace">
-      <section class="card" aria-labelledby="profile-title">
-        <div class="block" id="configuration">
-          <h2 id="profile-title">Tes chaînes</h2>
+    <div class="console" id="configuration">
+      <div class="console-grid">
+        <section class="work-area" aria-labelledby="profile-title">
+          <h2 id="profile-title">Configurer les chaînes</h2>
           <div class="label-row">
             <label for="manifest">Lien Stremio ou identifiant du profil</label>
             <a href="/config">Créer un profil <span aria-hidden="true">↗</span></a>
@@ -234,59 +314,66 @@
             <legend>Listes à inclure</legend>
             <div class="choices">{{LISTS}}</div>
           </fieldset>
-        </div>
+        </section>
 
-        <div class="block" aria-labelledby="links-title">
-          <h2 id="links-title">Tes adresses d’installation</h2>
+        <section class="work-area" aria-labelledby="links-title">
+          <div class="panel-heading"><h2 id="links-title">Sources à importer</h2><span class="profile-state" id="profile-state" role="status">Profil requis</span></div>
           <div class="links">
             <div class="output">
-              <label for="m3u">Liste des chaînes <span class="format">M3U</span></label>
-              <div class="entry"><input id="m3u" class="text-input" type="text" placeholder="Colle ton lien Stremio ci-dessus" readonly disabled><button type="button" class="button" data-copy="m3u" aria-label="Copier la playlist M3U" disabled>Copier</button></div>
+              <span class="format" aria-hidden="true">M3U</span>
+              <div><label for="m3u">Liste des chaînes</label><div class="entry"><input id="m3u" class="text-input" type="text" placeholder="En attente du profil" readonly disabled><button type="button" class="button" data-copy="m3u" aria-label="Copier la playlist M3U" disabled>Copier</button></div></div>
             </div>
             <div class="output">
-              <label for="xmltv">Guide des programmes <span class="format">XMLTV</span></label>
-              <div class="entry"><input id="xmltv" class="text-input" type="text" placeholder="Colle ton lien Stremio ci-dessus" readonly disabled><button type="button" class="button" data-copy="xmltv" aria-label="Copier le guide XMLTV" disabled>Copier</button></div>
+              <span class="format" aria-hidden="true">XMLTV</span>
+              <div><label for="xmltv">Guide des programmes</label><div class="entry"><input id="xmltv" class="text-input" type="text" placeholder="En attente du profil" readonly disabled><button type="button" class="button" data-copy="xmltv" aria-label="Copier le guide XMLTV" disabled>Copier</button></div></div>
             </div>
           </div>
           <div class="actions">
-            <button type="button" id="test" class="button primary" aria-controls="channels" disabled>Vérifier et voir les chaînes</button>
-            <p class="private">Garde ces adresses privées. Elles contiennent ton identifiant de profil.</p>
+            <button type="button" id="test" class="button primary" aria-controls="monitor" disabled>Vérifier et voir les chaînes</button>
+            <p class="private">Ces liens contiennent ton identifiant de profil. Garde-les privés.</p>
           </div>
           <p class="status" id="status" role="status"></p>
-          <ul class="preview" id="channels" aria-label="Aperçu des chaînes et de leurs programmes en cours" tabindex="0" hidden></ul>
+        </section>
+      </div>
+      <section class="monitor work-area" id="monitor" aria-labelledby="monitor-title" hidden>
+        <div class="monitor-head">
+          <h3 id="monitor-title">Aperçu des chaînes</h3>
+          <input type="search" class="text-input" id="search-channels" placeholder="Rechercher une chaîne…" aria-label="Rechercher une chaîne" aria-controls="channels">
         </div>
+        <ul class="preview" id="channels" aria-label="Chaînes et programmes en cours" tabindex="0"></ul>
+        <p class="status" id="search-empty" role="status" hidden>Aucune chaîne ne correspond à la recherche.</p>
       </section>
-
-      <aside class="card" aria-labelledby="install-title">
-        <div class="block">
-          <h2 id="install-title">Installation</h2>
-          <div class="platforms" role="group" aria-label="Plateforme">
-            <button type="button" aria-pressed="true" aria-controls="setup-jellyfin" data-platform="jellyfin">Jellyfin</button>
-            <button type="button" aria-pressed="false" aria-controls="setup-polyfin" data-platform="polyfin">Polyfin</button>
-          </div>
-          <div id="setup-jellyfin">
-            <ol class="steps">
-              <li><strong>Ajouter le tuner M3U</strong>Dans <b>Tableau de bord → TV en direct</b>, ajoute un tuner M3U avec l’adresse de la liste des chaînes.</li>
-              <li><strong>Brancher le guide XMLTV</strong>Ajoute un fournisseur de guide TV de type XMLTV et colle l’adresse du guide.</li>
-              <li><strong>Actualiser le guide</strong>Ouvre ensuite <b>TV en direct</b> pour voir les chaînes.</li>
-            </ol>
-            <a class="docs" href="https://jellyfin.org/docs/general/server/live-tv/setup-guide/">Guide Jellyfin <span aria-hidden="true">↗</span></a>
-          </div>
-          <div id="setup-polyfin" hidden>
-            <ol class="steps">
-              <li><strong>Ajouter une source IPTV</strong>Dans <b>Contenu → Sources</b>, ajoute une source IPTV de type <b>Playlist M3U</b>.</li>
-              <li><strong>Renseigner les deux adresses</strong>Colle la playlist M3U et l’adresse du guide XMLTV, puis enregistre.</li>
-              <li><strong>Ouvrir la TV en direct</strong>Retrouve tes chaînes dans l’onglet <b>TV en direct</b>.</li>
-            </ol>
-            <a class="docs" href="https://moodiness.github.io/polyfin/docs/iptv">Guide Polyfin <span aria-hidden="true">↗</span></a>
-          </div>
-        </div>
-        <div class="block">
-          <details><summary>Une chaîne suivie manque ?</summary><p>Vérifie que ton compte Twitch est lié dans <a href="/config">ta configuration</a> et que la liste des chaînes suivies est cochée. Les chaînes hors ligne restent listées. La lecture commence quand elles sont en direct.</p></details>
-          <details><summary>Des programmes manquent dans Jellyfin ?</summary><p>Actualise le guide. Si besoin, ouvre <b>Associer les chaînes</b> dans le menu du fournisseur XMLTV.</p></details>
-        </div>
-      </aside>
     </div>
+
+    <section class="install" id="installation" aria-labelledby="install-title">
+      <div class="install-top">
+        <h2 id="install-title">Installation</h2>
+        <div class="platforms" role="group" aria-label="Plateforme">
+          <button type="button" aria-pressed="true" aria-controls="setup-jellyfin" data-platform="jellyfin">Jellyfin</button>
+          <button type="button" aria-pressed="false" aria-controls="setup-polyfin" data-platform="polyfin">Polyfin</button>
+        </div>
+      </div>
+      <div id="setup-jellyfin">
+        <ol class="steps">
+          <li><strong>Ajouter le tuner M3U</strong>Dans <b>Tableau de bord → TV en direct</b>, ajoute un tuner M3U avec l’adresse des chaînes.</li>
+          <li><strong>Ajouter le guide XMLTV</strong>Crée un fournisseur de guide TV de type XMLTV et colle l’adresse du guide.</li>
+          <li><strong>Actualiser le guide</strong>Ouvre ensuite <b>TV en direct</b> pour voir les chaînes.</li>
+        </ol>
+        <a class="docs" href="https://jellyfin.org/docs/general/server/live-tv/setup-guide/">Guide Jellyfin <span aria-hidden="true">↗</span></a>
+      </div>
+      <div id="setup-polyfin" hidden>
+        <ol class="steps">
+          <li><strong>Ajouter une source IPTV</strong>Dans <b>Contenu → Sources</b>, ajoute une source IPTV de type <b>Playlist M3U</b>.</li>
+          <li><strong>Renseigner les deux adresses</strong>Colle l’adresse M3U et l’adresse du guide XMLTV, puis enregistre.</li>
+          <li><strong>Ouvrir la TV en direct</strong>Retrouve tes chaînes dans l’onglet <b>TV en direct</b>.</li>
+        </ol>
+        <a class="docs" href="https://moodiness.github.io/polyfin/docs/iptv">Guide Polyfin <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="help">
+        <details><summary>Une chaîne suivie manque ?</summary><p>Vérifie que ton compte Twitch est lié dans <a href="/config">ta configuration</a> et que la liste des chaînes suivies est cochée. Les chaînes hors ligne restent listées. La lecture commence quand elles sont en direct.</p></details>
+        <details><summary>Des programmes manquent dans Jellyfin ?</summary><p>Actualise le guide. Si besoin, ouvre <b>Associer les chaînes</b> dans le menu du fournisseur XMLTV.</p></details>
+      </div>
+    </section>
   </main>
 </body>
 </html>

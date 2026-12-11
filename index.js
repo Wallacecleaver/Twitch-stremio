@@ -2122,8 +2122,8 @@ async function handler(req, res) {
       const headers = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' };
       const plain = 'text/plain; charset=utf-8';
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, plain, 'Méthode non autorisée', { ...headers, Allow: 'GET, HEAD' });
-      if (!base && seg.length === 2 && seg[1] === 'salon.webp') {
-        return send(res, 200, 'image/webp', asset('jellyfin-salon.webp'), { 'Cache-Control': 'public, max-age=86400' });
+      if (!base && seg.length === 2 && seg[1] === 'signal.webp') {
+        return send(res, 200, 'image/webp', asset('jellyfin-signal.webp'), { 'Cache-Control': 'public, max-age=86400' });
       }
       if (!base && seg.length === 2 && seg[1] === 'setup.js') {
         return send(res, 200, 'application/javascript; charset=utf-8', rawPage('jellyfin.js'), { 'Cache-Control': 'no-cache' });
