@@ -932,21 +932,62 @@ const POSTER_OVERLAY = process.env.POSTER_OVERLAY !== '0';
 const xmlEsc = t => String(t || '').replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
 const clip = (t, n) => { t = String(t || ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 const posterCache = new Map();
+const pictureCache = new Map(), pictureBusy = new Map();
+const IMAGE_LIMIT = 600000;
+
+async function fetchPosterPicture(value, signal) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || !/(^|\.)jtvnw\.net$/.test(url.hostname)) return null;
+    const r = await fetch(url, { headers: { 'User-Agent': UA }, redirect: 'error', signal });
+    const type = (r.headers.get('content-type') || '').split(';')[0];
+    if (!r.ok || !/^image\/(jpeg|png|webp)$/.test(type) || Number(r.headers.get('content-length')) > IMAGE_LIMIT) {
+      await r.body?.cancel();
+      return null;
+    }
+    const chunks = [];
+    let length = 0;
+    for await (const chunk of r.body) {
+      length += chunk.length;
+      if (length > IMAGE_LIMIT) return null;
+      chunks.push(chunk);
+    }
+    return length ? { type, data: Buffer.concat(chunks, length) } : null;
+  } catch { return null; }
+}
+
+async function posterPicture(login) {
+  const cached = pictureCache.get(login);
+  if (cached?.expires > Date.now()) return cached.picture;
+  if (pictureBusy.has(login)) return pictureBusy.get(login);
+  if (pictureBusy.size >= 32) return null;
+  const job = (async () => {
+    const known = infoCache.get(login);
+    const info = known?.exp > Date.now() ? known.v : await channelInfo(login);
+    const live = info?.live;
+    const signal = AbortSignal.timeout(3000);
+    const current = 'https://static-cdn.jtvnw.net/previews-ttv/live_user_' + login + '-440x248.jpg?t=' + Math.floor(Date.now() / 30000);
+    let preview = live ? await fetchPosterPicture(info.preview || current, signal) : null;
+    if (!preview && live && info.preview) preview = await fetchPosterPicture(current, signal);
+    let picture = preview || await fetchPosterPicture(info?.avatar, AbortSignal.timeout(2000));
+    if (picture) {
+      picture = { ...picture, live: Boolean(preview), info };
+      pictureCache.set(login, { picture, expires: Date.now() + (live ? 30000 : 15000) });
+      while (pictureCache.size > 80) pictureCache.delete(pictureCache.keys().next().value);
+    }
+    return picture;
+  })().finally(() => pictureBusy.delete(login));
+  pictureBusy.set(login, job);
+  return job;
+}
+
 async function posterSvg(login) {
   const c = posterCache.get(login);
   if (c && c.exp > Date.now()) return c.v;
-  const info = await channelInfo(login);
-  if (!info || !info.live) return null;
-  let img = '';
-  try {
-    // dernière image que Twitch a générée pour le live (il la renouvelle environ toutes les 5 minutes) ; le paramètre évite une vieille copie du CDN
-    const fresh = 'https://static-cdn.jtvnw.net/previews-ttv/live_user_' + login + '-640x360.jpg?t=' + Date.now();
-    let r = await fetch(fresh, { headers: { 'User-Agent': UA, 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(4000) }).catch(() => null);
-    if (!r || !r.ok) r = info.preview ? await fetch(info.preview, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(4000) }) : null;
-    const b = r && r.ok ? Buffer.from(await r.arrayBuffer()) : null;
-    if (b && b.length < 1500000) img = 'data:' + ((r.headers.get('content-type') || 'image/jpeg').split(';')[0]) + ';base64,' + b.toString('base64');
-  } catch { /* sans vignette */ }
-  if (!img) return null;
+  const picture = await posterPicture(login);
+  if (!picture?.live) return null;
+  const { info } = picture;
+  const img = 'data:' + picture.type + ';base64,' + picture.data.toString('base64');
   const FONT = 'font-family="Segoe UI,Roboto,Helvetica,Arial,sans-serif"';
   const game = clip(info.game, 26), nb = fmtN(info.viewers), tw = nb.length * 11.4, ex = Math.round(58 + tw + 21), pw = ex + 11 + 17; // badge spectateurs : pastille rouge + nombre + œil (dessinés, pas d'emoji : même rendu partout)
   const gw = Math.round(game.length * 12.4 + 46);
@@ -969,7 +1010,7 @@ async function posterSvg(login) {
 const posterImg = require('./lib/posterimg');
 // Vignettes SVG (PC) : comme pour le JPEG des mobiles, au plus 4 générations en même temps et une seule par chaîne.
 // Sans cette limite, un catalogue de 60 lives lançait 60 générations d'un coup (infos + image de chaque chaîne) : l'affichage restait « en chargement » sur PC.
-// Quand c'est plein, on renvoie null : la route redirige alors vers la vignette simple de Twitch, sans attendre.
+// En cas d'affluence, la route sert la vignette brute sans attendre le rendu du badge.
 const posterSvgBusy = new Map(); let posterSvgRun = 0;
 async function posterSvgLimited(login) {
   const c = posterCache.get(login);
@@ -990,12 +1031,9 @@ async function posterJpeg(login) {
   if (posterJpgRun >= 3) return null; // trop de générations en cours : vignette simple pour celle-ci
   posterJpgRun++;
   const job = (async () => {
-    const info = await channelInfo(login);
-    if (!info || !info.live) return null;
-    const r = await fetch('https://static-cdn.jtvnw.net/previews-ttv/live_user_' + login + '-440x248.jpg?t=' + Math.floor(Date.now() / 30000), { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(4000) });
-    const b = r.ok ? Buffer.from(await r.arrayBuffer()) : null;
-    if (!b || b.length > 600000) return null;
-    const v = posterImg.poster(b, fmtN(info.viewers), info.game); // null si JPEG progressif ou illisible
+    const picture = await posterPicture(login);
+    if (!picture?.live || picture.type !== 'image/jpeg') return null;
+    const v = posterImg.poster(picture.data, fmtN(picture.info.viewers), picture.info.game); // null si JPEG progressif ou illisible
     if (v) { posterJpgCache.set(login, { v, exp: Date.now() + 45000 }); while (posterJpgCache.size > 60) posterJpgCache.delete(posterJpgCache.keys().next().value); }
     return v;
   })().catch(() => null).finally(() => { posterJpgBusy.delete(login); posterJpgRun--; });
@@ -1003,7 +1041,7 @@ async function posterJpeg(login) {
   return job;
 }
 // remplace l'affiche des lives d'un catalogue par l'affiche avec le jeu et les spectateurs
-const badge = (metas, req) => !POSTER_OVERLAY ? metas : metas.map(m => /^twitch:[a-z0-9_]{3,25}$/.test(m.id || '') && String(m.releaseInfo || '').startsWith('🔴') ? { ...m, poster: originOf(req) + '/poster/' + m.id.slice(7) + '.svg?v=' + Math.floor(Date.now() / 30000) } : m);
+const badge = (metas, req) => !POSTER_OVERLAY ? metas : metas.map(m => /^twitch:[a-z0-9_]{3,25}$/.test(m.id || '') && String(m.releaseInfo || '').startsWith('🔴') ? { ...m, poster: originOf(req) + '/poster/' + m.id.slice(7) + '.svg?v=2-' + Math.floor(Date.now() / 30000) } : m);
 const catalogMeta = x => { const m = metaFromInfo(x.login, x.info); delete m.logo; return { ...m, background: undefined, name: x.info.name, releaseInfo: '🔴 ' + fmtN(x.info.viewers) + ' 👁' }; };
 
 // Menu « Genre » : les catégories les plus regardées de Twitch (liste récupérée sans clé, gardée 6 h), complétées par la liste fixe.
@@ -2344,8 +2382,10 @@ async function handler(req, res) {
       const wantSvg = force === '1' ? true : force === '0' ? false : desktop;
       const svg = wantSvg ? await posterSvgLimited(lg) : null;
       if (!wantSvg) { const jpg = await posterJpeg(lg); if (jpg) return send(res, 200, 'image/jpeg', jpg, { 'Cache-Control': 'private, max-age=45', Vary: 'User-Agent' }); }
-      if (!svg) { res.writeHead(302, { Location: 'https://static-cdn.jtvnw.net/previews-ttv/live_user_' + lg + '-640x360.jpg?t=' + Math.floor(Date.now() / 60000), 'Cache-Control': 'no-store', Vary: 'User-Agent' }); return res.end(); }
-      return send(res, 200, 'image/svg+xml', svg, { 'Cache-Control': 'private, max-age=45', Vary: 'User-Agent' });
+      if (svg) return send(res, 200, 'image/svg+xml', svg, { 'Cache-Control': 'private, max-age=45', Vary: 'User-Agent' });
+      const picture = await posterPicture(lg);
+      if (picture) return send(res, 200, picture.type, picture.data, { 'Cache-Control': 'private, max-age=15', Vary: 'User-Agent' });
+      return send(res, 200, 'image/png', asset('logo.png'), { 'Cache-Control': 'no-store', Vary: 'User-Agent' });
     }
     if (seg[0] === 'logo.svg') return send(res, 200, 'image/svg+xml', asset('logo.svg'), { 'Cache-Control': 'public, max-age=86400' });
     // Sous /api/alerts : le cookie de session du compte y est envoyé.
@@ -2827,7 +2867,7 @@ async function handler(req, res) {
       let list = [];
       if (!F.catalog) return json(res, { metas: [] });
       try { list = byGame(await helix('/streams', { first: extraOf(seg[3]).get('genre') ? 100 : 50 }), extraOf(seg[3]).get('genre'), x => x.game_name); store.log({ k: 'catalog', n: list.length, dev }); } catch (e) { console.error('catalogue :', e.message); store.incr('err'); store.log({ k: 'erreur', ou: 'catalogue', msg: e.message }); } // sans identifiants : catalogue vide
-      return json(res, { metas: list.map(metaOf) }, { 'Cache-Control': 'public, s-maxage=30' });
+      return json(res, { metas: badge(list.map(metaOf), req) }, { 'Cache-Control': 'public, s-maxage=30' });
     }
     if (seg[0] === 'meta' && seg[1] === 'tv') {
       const login = strip(seg[2]).replace(/^twitch:/, '').toLowerCase();
