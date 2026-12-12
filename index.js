@@ -72,6 +72,7 @@ const sealLib = require('./lib/seal');
 const akeys = require('./lib/akeys');
 const siteLib = require('./lib/site');
 const jellyfin = require('./lib/jellyfin');
+const { createJellyfinApi } = require('./lib/jellyfin-api');
 const { createAlerts } = require('./lib/alerts');
 const { readSession, sessionCookie } = require('./lib/alert-accounts');
 const { LIVE_CATALOG, SCHEDULE_CATALOG, LIVE_PREFIX, SCHEDULE_PREFIX, scheduleId, isUpcoming, scheduleMeta } = require('./lib/alerts-stremio');
@@ -903,6 +904,26 @@ async function jellyfinChannels(lists, oauth, pseudo) {
   });
   return [...channels.values()];
 }
+// Bibliothèques du serveur façon Jellyfin (lib/jellyfin-api.js) : seulement les chaînes en direct.
+async function jellyfinLibrary(profileId, key) {
+  const profile = await loadProfile(profileId);
+  if (!profile || !(await jellyfinLibrary.enabled(profileId, key, profile))) return [];
+  if (key === 'suivies') {
+    const oauth = sealLib.open(profile.cfg.tok);
+    try { return (await followedChannels(oauth)).filter(x => x.info.live); }
+    catch (e) { noteRevoked(e, profile.pseudo, oauth); throw e; }
+  }
+  return ((key === 'fr' ? await frenchStreams('') : await liveStreams('')) || []).slice(0, jellyfin.LISTS[key].limit);
+}
+jellyfinLibrary.enabled = async (profileId, key, loaded) => {
+  if (key !== 'suivies') return !!FEAT.catalog;
+  const profile = loaded || await loadProfile(profileId);
+  return !!(FEAT.followed && profile?.cfg.tok && sealLib.open(profile.cfg.tok));
+};
+let jellyfinApiHandler;
+const jellyfinApi = (...args) => (jellyfinApiHandler ||= createJellyfinApi({
+  store, loadProfile, library: jellyfinLibrary, channelInfo, readBody, originOf, idRe: ID_RE,
+}))(...args);
 const norm = t => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
 const gameOf = async q => { const k = norm(q); if (k.length < 3) return null; if (ALIAS[k]) return ALIAS[k]; const L = await Promise.race([gameList(), new Promise(r => setTimeout(() => r(GAMES), 2500))]); return L.find(x => norm(x) === k) || L.find(x => norm(x).includes(k)) || null; }; // null : ce n'est pas un jeu connu → recherche de chaîne
 const withTimeout = (p, ms, fb) => Promise.race([p, new Promise(r => setTimeout(() => r(fb), ms))]);
@@ -1418,10 +1439,7 @@ async function dvrPlaylist(req, res, base, login, cfg, features) {
   }
 }
 
-function livePlayerMarkup(jellyfinMode) {
-  const tuner = jellyfinMode ? '<button type="button" class="button" id="live-copy" hidden>Copier le tuner DVR</button>' : '';
-  return rawPage('live-player.html').replace('{{TUNER}}', tuner);
-}
+const livePlayerMarkup = () => rawPage('live-player.html');
 
 function singleVariantMaster(text, url) {
   const lines = text.split(/\r?\n/), out = [];
@@ -2230,6 +2248,7 @@ async function handler(req, res) {
     cfg = cfgLib.playback(cfg, F);
     if (!F.hevc) auth = null;
     const maint = () => json(res, { streams: [{ name: '⚠️ Maintenance', title: F.maintMsg || 'Addon en maintenance, réessaie un peu plus tard.', externalUrl: originOf(req) + '/config' }] });
+    if (!base && await jellyfinApi(req, res, seg, requestUrl, { name: SS.name, maint: !!F.maint })) return;
     const t0 = Date.now(), dev = store.deviceId(req);
     store.incr('req'); store.incr('d:' + store.day() + ':req');
     if (['stream', 'catalog', 'p', 'manifest.json'].includes(seg[0])) store.uniq(dev);
@@ -2242,7 +2261,7 @@ async function handler(req, res) {
       }
       if (seg.length !== 1) return send(res, 404, PLAIN_TYPE, 'Adresse inconnue.', DVR_HEADERS);
       if (requestUrl.pathname !== '/direct') return send(res, 302, PLAIN_TYPE, '', { ...DVR_HEADERS, Location: '/direct' + requestUrl.search });
-      const fields = { NAME: escH(SS.name), COLOR: SS.color, V: SS.logoV, LIVE_PLAYER: livePlayerMarkup(false) };
+      const fields = { NAME: escH(SS.name), COLOR: SS.color, V: SS.logoV, LIVE_PLAYER: livePlayerMarkup() };
       const html = rawPage('direct.html').replace(/\{\{(NAME|COLOR|V|LIVE_PLAYER)\}\}/g, (_, key) => fields[key]);
       return send(res, 200, 'text/html; charset=utf-8', html, { ...DVR_HEADERS, 'Content-Security-Policy': LIVE_PLAYER_CSP });
     }
@@ -2270,21 +2289,16 @@ async function handler(req, res) {
           '<label class="choice"><input type="checkbox" name="liste" value="' + key + '"' +
           (jellyfin.DEFAULT_LISTS.includes(key) ? ' checked' : '') + '><span class="choice-title">' + escH(label) +
           '</span><span class="choice-help">' + escH(hint) + '</span></label>').join('');
-        const fields = { NAME: escH(SS.name), COLOR: SS.color, V: SS.logoV, LISTS: lists, FAST_USER_AGENT: escH(jellyfin.FAST_USER_AGENT), LIVE_PLAYER: livePlayerMarkup(true) };
+        const fields = { NAME: escH(SS.name), COLOR: SS.color, V: SS.logoV, LISTS: lists, FAST_USER_AGENT: escH(jellyfin.FAST_USER_AGENT), LIVE_PLAYER: livePlayerMarkup() };
         const html = rawPage('jellyfin.html').replace(/\{\{(NAME|COLOR|V|LISTS|FAST_USER_AGENT|LIVE_PLAYER)\}\}/g, (_, key) => fields[key]);
         return send(res, 200, 'text/html; charset=utf-8', html, { ...headers, 'Content-Security-Policy': LIVE_PLAYER_CSP });
       }
       if (base.startsWith('/u/') && seg.length === 4 && seg[1] === 'preview-segment') {
         return dvrSegment(req, res, base, seg[2], seg[3]);
       }
-      if (base.startsWith('/u/') && seg.length === 2 && ['preview.m3u8', 'dvr.m3u'].includes(seg[1])) {
+      if (base.startsWith('/u/') && seg.length === 2 && seg[1] === 'preview.m3u8') {
         const login = requestUrl.searchParams.get('chaine') || '';
-        if (seg[1] === 'preview.m3u8') return dvrPlaylist(req, res, base, login, cfg, F);
-        if (F.maint) return send(res, 503, plain, F.maintMsg || 'Addon en maintenance', headers);
-        if (!LOGIN_RE.test(login)) return send(res, 400, plain, 'Nom de chaîne invalide.', headers);
-        if (req.method === 'HEAD') return send(res, 200, HLS_TYPE, '', headers);
-        const stream = originOf(req) + dvrPath(base, login);
-        return send(res, 200, HLS_TYPE, '#EXTM3U\n#EXTINF:-1 tvg-id="twitch.' + login + '",' + login + '\n' + stream + '\n', headers);
+        return dvrPlaylist(req, res, base, login, cfg, F);
       }
       if (!base.startsWith('/u/') || seg.length !== 2 || !['playlist.m3u', 'guide.xml'].includes(seg[1])) {
         return send(res, 404, plain, 'Adresse Jellyfin introuvable. Ouvre /jellyfin pour obtenir les liens de ton profil.', headers);
@@ -2850,8 +2864,6 @@ async function handler(req, res) {
       const vars = variantsOf(cfgLib.filterMaster(raw, cfg, true));
       const relayUrls = b ? new Set(variantsOf(absolutize(b.text, b.url)).map(v => v.url)) : null;
       const video = vars.filter(v => !v.audio && cfgLib.keepVariant(v, cfg)).sort(byQuality);
-      const dvr = base.startsWith('/u/') && video.length ? [{ name: BR + ' · Rembobinage',
-        title: 'Jusqu’à 5 min de recul\nQualité légère', url: originOf(req) + dvrPath(base, login), behaviorHints: { notWebReady: true } }] : [];
       // Affichage dans la liste des sources de Stremio : nom court à gauche, détails sur plusieurs lignes à droite.
       const sm0 = segMode(NOUA, cfg);
       logPlaybackSource(playbackRequest, req, selection, video, sm0, 200, video.length ? 'Sources proposées' : 'Aucune qualité compatible');
@@ -2880,11 +2892,11 @@ async function handler(req, res) {
       const fixed = video.slice(0, cfg.fixed).map(v => ({ ...fmtLib.render(cfg.fmt, { brand: BR, kind: 'fixed', ...dOf(v), adStatus: fixedStatus(v) }), url: fixedUrl(v) }));
       const auto = { ...fmtLib.render(cfg.fmt, { brand: BR, kind: 'auto', viewers: nb, game: gameTxt, cap: cfg.cap, adStatus: autoStatus }), url: originOf(req) + base + '/p/' + login + '.m3u8' };
       const audio = cfg.audio ? vars.filter(v => v.audio).slice(0, 1).map(v => ({ ...fmtLib.render(cfg.fmt, { brand: BR, kind: 'audio', adStatus: adStatus(false, relayUrls?.has(v.url)) }), url: replay ? fixedUrl(v) : sm0 !== 'direct' ? pcUrl(originOf(req), base, v.url, sm0) : v.url })) : [];
-      return json(res, { streams: [auto, ...fixed, ...audio, ...dvr] });
+      return json(res, { streams: [auto, ...fixed, ...audio] });
       } catch (e) { // mise en forme impossible : liste simple, pour ne jamais perdre les flux
         store.log({ k: 'erreur', u: pseudo || undefined, ou: 'mise en forme des sources', msg: e.message });
         const plain = video.slice(0, cfg.fixed).map(v => ({ name: BR + ' ' + v.name.replace(/ \(source\)/, ''), title: 'Qualité fixe\n' + fmtLib.adLabel(fixedStatus(v), false), url: fixedUrl(v) }));
-        return json(res, { streams: [{ name: 'Twitch', title: 'Qualité automatique\n' + fmtLib.adLabel(autoStatus, false), url: originOf(req) + base + '/p/' + login + '.m3u8' }, ...plain, ...dvr] });
+        return json(res, { streams: [{ name: 'Twitch', title: 'Qualité automatique\n' + fmtLib.adLabel(autoStatus, false), url: originOf(req) + base + '/p/' + login + '.m3u8' }, ...plain] });
       }
     }
     send(res, 404, 'text/html; charset=utf-8', BLANK);

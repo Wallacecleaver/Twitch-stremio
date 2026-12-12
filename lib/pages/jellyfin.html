@@ -400,7 +400,7 @@
     }
   </style>
   <script src="/direct/player.js" defer></script>
-  <script src="/jellyfin/setup.js?v=6" defer></script>
+  <script src="/jellyfin/setup.js?v=7" defer></script>
 </head>
 <body>
   <header class="topbar wrap">
@@ -418,16 +418,35 @@
         <h1 id="page-title">Twitch en direct.<span>Dans Jellyfin.</span></h1>
         <p>Retrouve tes chaînes suivies et les lives du moment dans la TV en direct, avec leur guide des programmes.</p>
         <div class="hero-actions">
-          <a class="cta" href="#configuration">Générer mes liens <span class="arrow" aria-hidden="true">↓</span></a>
+          <a class="cta" href="#serveur">Me connecter <span class="arrow" aria-hidden="true">↓</span></a>
           <button type="button" class="button demo-button" id="show-demo" aria-controls="monitor">Voir un aperçu TV</button>
         </div>
       </div>
     </section>
 
+    <div class="console" id="serveur">
+      <section class="work-area" aria-labelledby="server-title">
+        <h2 id="server-title">Ajouter {{NAME}} comme serveur</h2>
+        <p class="status">Dans Infuse, Streamyfin, Rafale, Vesper… choisis « Jellyfin » et remplis ces champs.</p>
+        <div class="label-row"><label for="srv-profile">Lien Stremio ou identifiant du profil</label><a href="/config">Créer un profil <span aria-hidden="true">↗</span></a></div>
+        <div class="entry"><input id="srv-profile" class="text-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…/u/…/manifest.json"><button type="button" class="button primary" id="srv-get">Obtenir mon mot de passe</button></div>
+        <div class="label-row"><label for="srv-url">Serveur</label></div>
+        <div class="entry"><input id="srv-url" class="text-input" type="text" readonly><button type="button" class="button" data-server-copy="srv-url">Copier</button></div>
+        <div class="label-row"><label for="srv-user">Utilisateur</label></div>
+        <div class="entry"><input id="srv-user" class="text-input" type="text" readonly value="Libre : mets ce que tu veux"></div>
+        <div class="label-row"><label for="srv-pass">Mot de passe</label><button type="button" class="button" id="srv-reset" hidden>Changer</button></div>
+        <div class="entry"><input id="srv-pass" class="text-input" type="password" readonly placeholder="En attente du profil"><button type="button" class="button" id="srv-show" aria-pressed="false">Voir</button><button type="button" class="button" data-server-copy="srv-pass">Copier</button></div>
+        <p class="status">ou</p>
+        <div class="label-row"><label for="srv-code">Quick Connect</label></div>
+        <div class="entry"><input id="srv-code" class="text-input" type="text" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="Les 6 chiffres affichés par l’application"><button type="button" class="button" id="srv-connect">Connecter</button></div>
+        <p class="status" id="srv-status" role="status"></p>
+      </section>
+    </div>
+
     <div class="console" id="configuration">
       <div class="console-grid">
         <section class="work-area" aria-labelledby="profile-title">
-          <h2 id="profile-title">Configurer les chaînes</h2>
+          <h2 id="profile-title">Serveur Jellyfin existant (tuner M3U)</h2>
           <div class="label-row">
             <label for="manifest">Lien Stremio ou identifiant du profil</label>
             <a href="/config">Créer un profil <span aria-hidden="true">↗</span></a>

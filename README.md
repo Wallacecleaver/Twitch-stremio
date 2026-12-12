@@ -88,8 +88,6 @@ La fiche d'une chaîne propose des liens vers Twitch, le catalogue du jeu en cou
 
 **Les sources.** Pour chaque live, Stremio liste une source *Auto*, des qualités fixes (de 0 à 6 selon ton réglage) et *Audio seul*. Le nom indique la qualité, les images par seconde et si le flux est **sans pub** ou officiel. La présentation se choisit à l'étape *Affichage* : **Classique**, **Compact** (une ligne par source, idéal sur TV ou téléphone), **Détaillé** (spectateurs et jeu en cours) ou **Sans emoji**.
 
-Avec un profil enregistré, la source **TwitchIO · Rembobinage** ouvre une version légère du direct et garde jusqu’à cinq minutes d’historique à partir du démarrage. La navigation dans cet historique dépend du lecteur Stremio utilisé.
-
 **Qualité.**
 
 - Plafond de qualité (4K, 1440p, 1080p, 720p, 480p ou 360p) et option 60 i/s.
@@ -113,6 +111,12 @@ Avec un profil enregistré, la source **TwitchIO · Rembobinage** ouvre une vers
 Dans la configuration TwitchIO, ouvre **Regarder un live**. Avec ton profil enregistré, saisis le pseudo ou le lien Twitch de la chaîne. Le lecteur démarre en sourdine et propose un curseur pour remonter jusqu’à cinq minutes dans le direct, ainsi qu’un bouton **Revenir au direct**.
 
 ## Dans Jellyfin
+
+### TwitchIO comme serveur (Infuse, Streamyfin, Rafale…)
+
+Ouvre `/jellyfin`, colle le lien de ton profil et clique sur **Obtenir mon mot de passe**. Dans ton application, ajoute un serveur Jellyfin avec l’adresse de ton instance, le nom d’utilisateur de ton choix et ce mot de passe. Avec **Quick Connect**, saisis sur la page les 6 chiffres affichés par l’application. Les lives apparaissent dans les bibliothèques **Mes chaînes suivies**, **Lives en français** et **Top Twitch**.
+
+### Dans un serveur Jellyfin existant (tuner M3U)
 
 1. Ouvre `/jellyfin` sur ton instance TwitchIO. Colle le lien `/u/<id>/manifest.json` de ton profil enregistré et choisis les listes à inclure.
 2. Dans **Tableau de bord → TV en direct** de Jellyfin, ajoute un **tuner M3U** avec l’adresse de la liste des chaînes.
