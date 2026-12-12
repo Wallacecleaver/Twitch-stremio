@@ -114,7 +114,7 @@ Dans la configuration TwitchIO, ouvre **Regarder un live**. Avec ton profil enre
 
 ### TwitchIO comme serveur (Infuse, Streamyfin, Rafale…)
 
-Ouvre `/jellyfin`, colle le lien de ton profil et clique sur **Obtenir mon mot de passe**. Dans ton application, ajoute un serveur Jellyfin avec l’adresse de ton instance, le nom d’utilisateur de ton choix et ce mot de passe. Avec **Quick Connect**, saisis sur la page les 6 chiffres affichés par l’application. Les lives apparaissent dans les bibliothèques **Mes chaînes suivies**, **Lives en français** et **Top Twitch**.
+Ouvre `/jellyfin`, colle le lien de ton profil et clique sur **Obtenir mon mot de passe**. Dans ton application, ajoute un serveur Jellyfin avec l’adresse de ton instance, le nom d’utilisateur de ton choix et ce mot de passe. Avec **Quick Connect**, saisis sur la page les 6 chiffres affichés par l’application. Les lives apparaissent dans les bibliothèques **Mes chaînes suivies**, **Lives en français** et **Top Twitch**. La bibliothèque **Rediffusions** présente chaque chaîne suivie comme une série (VOD et temps forts), avec reprise de lecture.
 
 ### Dans un serveur Jellyfin existant (tuner M3U)
 

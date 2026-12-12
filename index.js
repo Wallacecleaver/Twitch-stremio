@@ -908,6 +908,14 @@ async function jellyfinChannels(lists, oauth, pseudo) {
 async function jellyfinLibrary(profileId, key) {
   const profile = await loadProfile(profileId);
   if (!profile || !(await jellyfinLibrary.enabled(profileId, key, profile))) return [];
+  if (key === 'rediffs') { // chaînes suivies (en ligne ou non), sinon les lives français du moment
+    const token = profile.cfg.tok && sealLib.open(profile.cfg.tok);
+    if (token && FEAT.followed) {
+      try { return (await followedAll(token)).map(c => ({ login: c.login, info: c })); }
+      catch (e) { noteRevoked(e, profile.pseudo, token); throw e; }
+    }
+    return (await frenchStreams('')) || [];
+  }
   if (key === 'suivies') {
     const oauth = sealLib.open(profile.cfg.tok);
     try { return (await followedChannels(oauth)).filter(x => x.info.live); }
@@ -916,13 +924,14 @@ async function jellyfinLibrary(profileId, key) {
   return ((key === 'fr' ? await frenchStreams('') : await liveStreams('')) || []).slice(0, jellyfin.LISTS[key].limit);
 }
 jellyfinLibrary.enabled = async (profileId, key, loaded) => {
+  if (key === 'rediffs') return !!(FEAT.vods && sealLib.available());
   if (key !== 'suivies') return !!FEAT.catalog;
   const profile = loaded || await loadProfile(profileId);
   return !!(FEAT.followed && profile?.cfg.tok && sealLib.open(profile.cfg.tok));
 };
 let jellyfinApiHandler;
 const jellyfinApi = (...args) => (jellyfinApiHandler ||= createJellyfinApi({
-  store, loadProfile, library: jellyfinLibrary, channelInfo, readBody, originOf, idRe: ID_RE,
+  store, loadProfile, library: jellyfinLibrary, channelInfo, channelVods, readBody, originOf, idRe: ID_RE,
 }))(...args);
 const norm = t => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
 const gameOf = async q => { const k = norm(q); if (k.length < 3) return null; if (ALIAS[k]) return ALIAS[k]; const L = await Promise.race([gameList(), new Promise(r => setTimeout(() => r(GAMES), 2500))]); return L.find(x => norm(x) === k) || L.find(x => norm(x).includes(k)) || null; }; // null : ce n'est pas un jeu connu → recherche de chaîne
