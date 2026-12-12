@@ -398,83 +398,38 @@
       #search-channels { flex: 1 1 160px; }
       .help { grid-template-columns: 1fr; }
     }
-    /* Habillage du salon : la fiche serveur reprend les champs demandés par l'application */
-    :root { --ink: #0c0a17; --panel: #171427; --input: #100e1d; --line: #2e2948; }
-    html { scroll-behavior: smooth; }
-    body { background: var(--ink); }
-    .wrap { width: min(1120px, calc(100% - 32px)); }
-    .hero { min-height: clamp(360px, 40vw, 480px); border: 0; border-radius: 28px; align-items: end; }
-    .hero img { width: 100%; }
-    .hero::before { display: none; }
-    .hero::after { background: linear-gradient(20deg, #0c0a17 12%, #0c0a17cc 40%, #0c0a1722 75%); }
-    h1 { font-size: clamp(40px, 6vw, 76px); letter-spacing: -.05em; }
-    h1 span { background: none; color: var(--violet); }
-    .cta { min-height: 48px; padding-inline: 22px; border: 0; border-radius: 99px; background: var(--text); color: var(--ink); font-size: 15px; }
-    .cta:hover { background: var(--violet); color: var(--ink); }
-    .server { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 72px); padding-block: clamp(40px, 6vw, 80px); }
-    .server h2 { font-size: clamp(28px, 3.4vw, 42px); }
-    .server > div > p { max-width: 38ch; margin-top: 12px; color: var(--muted); }
-    .server .label-row { margin-top: 24px; }
-    .server > div:first-child .entry { flex-wrap: wrap; }
-    .server #srv-profile { flex: 1 1 100%; min-height: 48px; border-radius: 12px; }
-    .server #srv-get { flex: 1; min-height: 48px; border-radius: 12px; font-size: 15px; }
-    .sheet { overflow: hidden; border: 1px solid var(--line); border-radius: 22px; background: var(--panel); }
-    .row { display: flex; align-items: center; gap: 8px; min-height: 66px; padding: 10px 14px 10px 18px; border-bottom: 1px solid var(--line); }
-    .row:last-child { border-bottom: 0; }
-    .row > label { flex: 0 0 108px; color: var(--muted); font-size: 13px; }
-    .row .text-input { flex: 1; padding-inline: 0; border: 0; background: none; font-size: 15px; text-overflow: ellipsis; }
-    .quick { margin-top: 14px; padding: 18px; border: 1px dashed var(--line); border-radius: 22px; }
-    .quick label { display: block; margin-bottom: 10px; font-weight: 700; }
-    .quick .text-input { min-height: 48px; font: 700 22px/1 var(--display); letter-spacing: .3em; }
-    .quick .text-input::placeholder { font-size: 14px; font-weight: 500; letter-spacing: 0; }
-    .advanced { margin-bottom: 48px; border-top: 1px solid var(--line); }
-    .advanced > summary { padding-block: 22px; font: 700 19px/1.3 var(--display); cursor: pointer; }
-    .advanced > summary small { display: block; margin-top: 4px; color: var(--muted); font: 400 14px/1.4 'Geist', system-ui, sans-serif; }
-    @media (max-width: 800px) {
-      .server { grid-template-columns: 1fr; }
-      .hero img { width: 100%; height: 100%; }
-    }
-    @media (max-width: 480px) {
-      .row { flex-wrap: wrap; }
-      .row > label { flex-basis: 100%; }
-    }
-    .hero { align-content: end; }
-    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-    /* Couleurs franches : violet plein en tête, rouge réservé au direct, fiche claire à recopier */
-    .hero { display: block; min-height: 0; padding: clamp(24px, 4vw, 48px); background: linear-gradient(135deg, #8b3dff, #5a18e0 55%, #3a0ca3); }
-    .hero::after { display: none; }
-    h1 { font-size: clamp(42px, 7vw, 92px); line-height: .95; color: #fff; }
-    h1 span { color: #d9ff5b; }
-    .hero-copy { max-width: none; }
-    .hero p { max-width: 46ch; color: #fff; font-size: 17px; }
-    .cta { background: #d9ff5b; color: #16092f; }
-    .cta:hover { background: #fff; color: #16092f; }
-    .cta .arrow { color: inherit; }
-    .wall { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; margin-top: 32px; }
-    .tile { position: relative; overflow: hidden; aspect-ratio: 16 / 9; border-radius: 16px; background: #24085f; color: #fff; text-decoration: none; }
-    .tile:first-child { grid-row: span 2; aspect-ratio: auto; }
-    .hero .tile img { position: static; width: 100%; height: 100%; object-fit: cover; }
-    .tile b, .tile span { position: absolute; font-size: 12px; }
-    .tile b { top: 8px; left: 8px; padding: 2px 8px; border-radius: 6px; background: #e8103f; }
-    .tile span { inset: auto 0 0; padding: 28px 12px 9px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: linear-gradient(transparent, #0c0a17e6); font-weight: 700; }
-    .sheet { border: 0; background: #fff; color: #16092f; box-shadow: 0 24px 70px -30px #8b3dff; }
-    .row { border-color: #e8e2f7; }
-    .row > label { color: #625985; }
-    .row .text-input, .row .text-input::placeholder { color: #16092f; font-weight: 600; }
-    .row .text-input::placeholder { color: #776f96; }
-    .row .button { border: 0; background: #eee8ff; color: #4a12c4; }
-    .row .button:hover:not(:disabled) { background: #dfd3ff; }
-    .server .primary { border: 0; background: #8b3dff; color: #fff; }
-    .server .primary:hover:not(:disabled) { background: #a366ff; }
-    .server #srv-profile { border: 2px solid #5b3aa8; }
-    .quick { border: 0; background: #24134d; }
-    @media (max-width: 700px) {
-      .wall { grid-template-columns: 1fr 1fr; }
-      .tile:first-child { grid-column: span 2; grid-row: auto; aspect-ratio: 16 / 9; }
-    }
+    /* Habillage sobre : une colonne, des cartes, une seule action claire */
+    :root { --line: #26262d; --panel: #141418; --input: #0e0e11; --text: #f4f4f5; --muted: #9a9aa5; }
+    body { background: #0a0a0c; }
+    .wrap { width: min(560px, calc(100% - 32px)); }
+    .intro { padding: 48px 0 28px; }
+    .intro h1 { margin: 0; font-size: clamp(38px, 9vw, 54px); line-height: 1.05; letter-spacing: -.04em; color: var(--text); }
+    .intro p { margin-top: 12px; color: var(--muted); font-size: 16px; line-height: 1.55; }
+    .card { margin-bottom: 14px; padding: 22px; border: 1px solid var(--line); border-radius: 24px; background: var(--panel); }
+    .card h2 { margin: 0 0 14px; font-size: 19px; }
+    .card .label-row { margin: 0 0 8px; }
+    .card .entry { display: flex; gap: 8px; }
+    .card .text-input { flex: 1; min-width: 0; min-height: 48px; border-radius: 14px; }
+    .card .button { min-height: 48px; border-radius: 14px; }
+    .card #srv-get { width: 100%; margin-top: 10px; border: 0; background: #f4f4f5; color: #0a0a0c; font-size: 15px; }
+    .card #srv-get:hover { background: #fff; }
+    .row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; column-gap: 4px; margin-bottom: 8px; padding: 11px 10px 9px 16px; border: 1px solid var(--line); border-radius: 16px; }
+    .row > label { grid-column: 1; color: var(--muted); font-size: 12px; }
+    .row .text-input { grid-column: 1; grid-row: 2; min-height: 28px; padding: 0; border: 0; border-radius: 0; background: none; font-size: 15px; text-overflow: ellipsis; }
+    .row .button { grid-row: 1 / 3; min-height: 40px; border: 0; background: none; color: var(--muted); }
+    .row .button:hover:not(:disabled) { background: #222229; color: var(--text); }
+    .row #srv-show { grid-column: 2; }
+    .row [data-server-copy] { grid-column: 3; }
+    .or { display: flex; align-items: center; gap: 12px; margin: 16px 0; color: var(--muted); font-size: 13px; }
+    .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+    .advanced { margin-bottom: 48px; padding: 0 22px; border: 1px solid var(--line); border-radius: 24px; background: var(--panel); }
+    .advanced > summary { padding-block: 20px; font-weight: 700; cursor: pointer; }
+    .advanced > summary small { display: block; margin-top: 4px; color: var(--muted); font-weight: 400; font-size: 13px; }
+    .advanced .console { display: block; margin-inline: 0; border: 0; background: none; box-shadow: none; }
+    .advanced .console > * { padding-inline: 0; }
   </style>
   <script src="/direct/player.js" defer></script>
-  <script src="/jellyfin/setup.js?v=9" defer></script>
+  <script src="/jellyfin/setup.js?v=10" defer></script>
 </head>
 <body>
   <header class="topbar wrap">
@@ -486,38 +441,30 @@
   </header>
 
   <main class="wrap">
-    <section class="hero" aria-labelledby="page-title">
-      <div class="hero-copy">
-        <h1 id="page-title">Twitch en direct.<span>Dans Jellyfin.</span></h1>
-        <p>Tes chaînes suivies et les lives du moment, directement dans ton application préférée.</p>
-        <div class="hero-actions">
-          <a class="cta" href="#serveur">Me connecter <span class="arrow" aria-hidden="true">↓</span></a>
-        </div>
-      </div>
-      <div class="wall" id="wall" aria-label="En direct en ce moment" hidden></div>
-    </section>
+    <header class="intro">
+      <h1>Installation</h1>
+      <p>{{NAME}} s’ajoute comme un serveur Jellyfin dans Infuse, Streamyfin, Rafale ou Vesper.</p>
+    </header>
 
-    <section class="server" id="serveur" aria-labelledby="server-title">
-      <div>
-        <h2 id="server-title">Ajoute {{NAME}} comme serveur</h2>
-        <p>Colle ton lien de profil, puis recopie la fiche dans Infuse, Streamyfin, Rafale ou Vesper en choisissant « Jellyfin ».</p>
+    <div id="serveur">
+      <section class="card" aria-labelledby="profile-step">
+        <h2 id="profile-step">Ton profil</h2>
         <div class="label-row"><label for="srv-profile">Lien du manifest</label><a href="/config">Créer un profil</a></div>
-        <div class="entry"><input id="srv-profile" class="text-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…/u/…/manifest.json"><button type="button" class="button primary" id="srv-get">Obtenir mon mot de passe</button></div>
+        <input id="srv-profile" class="text-input" style="width:100%" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…/u/…/manifest.json">
+        <button type="button" class="button" id="srv-get">Obtenir mon mot de passe</button>
         <p class="status" id="srv-status" role="status"></p>
-      </div>
-      <div>
-        <div class="sheet">
-          <div class="row"><label for="srv-url">Adresse</label><input id="srv-url" class="text-input" type="text" readonly><button type="button" class="button" data-server-copy="srv-url">Copier</button></div>
-          <div class="row"><label for="srv-user">Utilisateur</label><input id="srv-user" class="text-input" type="text" value="Ce que tu veux" readonly></div>
-          <div class="row"><label for="srv-pass">Mot de passe</label><input id="srv-pass" class="text-input" type="password" placeholder="En attente du profil" readonly><button type="button" class="button" id="srv-show" aria-pressed="false">Voir</button><button type="button" class="button" data-server-copy="srv-pass">Copier</button></div>
-        </div>
-        <p class="status"><button type="button" class="button" id="srv-reset" hidden>Changer le mot de passe</button></p>
-        <div class="quick">
-          <label for="srv-code">Ou avec Quick Connect</label>
-          <div class="entry"><input id="srv-code" class="text-input" type="text" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="Code à 6 chiffres de l’application"><button type="button" class="button" id="srv-connect">Connecter</button></div>
-        </div>
-      </div>
-    </section>
+      </section>
+      <section class="card" aria-labelledby="server-title">
+        <h2 id="server-title">Dans ton application</h2>
+        <div class="row"><label for="srv-url">Serveur</label><input id="srv-url" class="text-input" type="text" readonly><button type="button" class="button" data-server-copy="srv-url">Copier</button></div>
+        <div class="row"><label for="srv-user">Utilisateur</label><input id="srv-user" class="text-input" type="text" value="Libre : mets ce que tu veux" readonly></div>
+        <div class="row"><label for="srv-pass">Mot de passe</label><input id="srv-pass" class="text-input" type="password" placeholder="En attente du profil" readonly><button type="button" class="button" id="srv-show" aria-pressed="false">Voir</button><button type="button" class="button" data-server-copy="srv-pass">Copier</button></div>
+        <button type="button" class="button" id="srv-reset" hidden>Changer le mot de passe</button>
+        <div class="or">ou</div>
+        <div class="label-row"><label for="srv-code">Quick Connect</label></div>
+        <div class="entry"><input id="srv-code" class="text-input" type="text" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="Code à 6 chiffres"><button type="button" class="button" id="srv-connect">Connecter</button></div>
+      </section>
+    </div>
 
     <details class="advanced" id="m3u-section">
       <summary>Tu as déjà un serveur Jellyfin ou Polyfin ?<small>Ajoute les lives à sa TV en direct avec une liste M3U et un guide des programmes.</small></summary>

@@ -2316,10 +2316,6 @@ async function handler(req, res) {
       if (!base && seg.length === 2 && seg[1] === 'salon.webp') {
         return send(res, 200, 'image/webp', asset('jellyfin-salon.webp'), { 'Cache-Control': 'public, max-age=86400' });
       }
-      if (!base && seg.length === 2 && seg[1] === 'vitrine') { // lives affichés en haut de la page /jellyfin
-        const lives = F.catalog && !F.maint ? await withTimeout(frenchStreams('').catch(() => []), 5000, []) : [];
-        return json(res, (lives || []).slice(0, 5).map(({ login, info }) => ({ login, name: info.name, game: info.game, viewers: fmtN(info.viewers) })), { 'Cache-Control': 'public, max-age=60' });
-      }
       if (!base && seg.length === 2 && seg[1] === 'setup.js') {
         return send(res, 200, 'application/javascript; charset=utf-8', rawPage('jellyfin.js'), { 'Cache-Control': 'no-cache' });
       }
