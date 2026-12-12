@@ -440,9 +440,41 @@
     }
     .hero { align-content: end; }
     @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    /* Couleurs franches : violet plein en tête, rouge réservé au direct, fiche claire à recopier */
+    .hero { display: block; min-height: 0; padding: clamp(24px, 4vw, 48px); background: linear-gradient(135deg, #8b3dff, #5a18e0 55%, #3a0ca3); }
+    .hero::after { display: none; }
+    h1 { font-size: clamp(42px, 7vw, 92px); line-height: .95; color: #fff; }
+    h1 span { color: #d9ff5b; }
+    .hero-copy { max-width: none; }
+    .hero p { max-width: 46ch; color: #fff; font-size: 17px; }
+    .cta { background: #d9ff5b; color: #16092f; }
+    .cta:hover { background: #fff; color: #16092f; }
+    .cta .arrow { color: inherit; }
+    .wall { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; margin-top: 32px; }
+    .tile { position: relative; overflow: hidden; aspect-ratio: 16 / 9; border-radius: 16px; background: #24085f; color: #fff; text-decoration: none; }
+    .tile:first-child { grid-row: span 2; aspect-ratio: auto; }
+    .hero .tile img { position: static; width: 100%; height: 100%; object-fit: cover; }
+    .tile b, .tile span { position: absolute; font-size: 12px; }
+    .tile b { top: 8px; left: 8px; padding: 2px 8px; border-radius: 6px; background: #e8103f; }
+    .tile span { inset: auto 0 0; padding: 28px 12px 9px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: linear-gradient(transparent, #0c0a17e6); font-weight: 700; }
+    .sheet { border: 0; background: #fff; color: #16092f; box-shadow: 0 24px 70px -30px #8b3dff; }
+    .row { border-color: #e8e2f7; }
+    .row > label { color: #625985; }
+    .row .text-input, .row .text-input::placeholder { color: #16092f; font-weight: 600; }
+    .row .text-input::placeholder { color: #776f96; }
+    .row .button { border: 0; background: #eee8ff; color: #4a12c4; }
+    .row .button:hover:not(:disabled) { background: #dfd3ff; }
+    .server .primary { border: 0; background: #8b3dff; color: #fff; }
+    .server .primary:hover:not(:disabled) { background: #a366ff; }
+    .server #srv-profile { border: 2px solid #5b3aa8; }
+    .quick { border: 0; background: #24134d; }
+    @media (max-width: 700px) {
+      .wall { grid-template-columns: 1fr 1fr; }
+      .tile:first-child { grid-column: span 2; grid-row: auto; aspect-ratio: 16 / 9; }
+    }
   </style>
   <script src="/direct/player.js" defer></script>
-  <script src="/jellyfin/setup.js?v=8" defer></script>
+  <script src="/jellyfin/setup.js?v=9" defer></script>
 </head>
 <body>
   <header class="topbar wrap">
@@ -455,7 +487,6 @@
 
   <main class="wrap">
     <section class="hero" aria-labelledby="page-title">
-      <img src="/jellyfin/salon.webp" alt="" width="1400" height="933" fetchpriority="high">
       <div class="hero-copy">
         <h1 id="page-title">Twitch en direct.<span>Dans Jellyfin.</span></h1>
         <p>Tes chaînes suivies et les lives du moment, directement dans ton application préférée.</p>
@@ -463,6 +494,7 @@
           <a class="cta" href="#serveur">Me connecter <span class="arrow" aria-hidden="true">↓</span></a>
         </div>
       </div>
+      <div class="wall" id="wall" aria-label="En direct en ce moment" hidden></div>
     </section>
 
     <section class="server" id="serveur" aria-labelledby="server-title">
