@@ -401,11 +401,9 @@
     /* Habillage sobre : une colonne, des cartes, une seule action claire */
     :root { --line: #26262d; --panel: #141418; --input: #0e0e11; --text: #f4f4f5; --muted: #9a9aa5; }
     body { background: #0a0a0c; }
-    .wrap { width: min(560px, calc(100% - 32px)); }
-    .intro { padding: 48px 0 28px; }
-    .intro h1 { margin: 0; font-size: clamp(38px, 9vw, 54px); line-height: 1.05; letter-spacing: -.04em; color: var(--text); }
-    .intro p { margin-top: 12px; color: var(--muted); font-size: 16px; line-height: 1.55; }
-    .card { margin-bottom: 14px; padding: 22px; border: 1px solid var(--line); border-radius: 24px; background: var(--panel); }
+    #serveur { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; margin-block: 24px 14px; }
+    @media (max-width: 800px) { #serveur { grid-template-columns: 1fr; } }
+    .card { padding: 22px; border: 1px solid var(--line); border-radius: 24px; background: var(--panel); }
     .card h2 { margin: 0 0 14px; font-size: 19px; }
     .card .label-row { margin: 0 0 8px; }
     .card .entry { display: flex; gap: 8px; }
@@ -429,7 +427,7 @@
     .advanced .console > * { padding-inline: 0; }
   </style>
   <script src="/direct/player.js" defer></script>
-  <script src="/jellyfin/setup.js?v=10" defer></script>
+  <script src="/jellyfin/setup.js?v=11" defer></script>
 </head>
 <body>
   <header class="topbar wrap">
@@ -441,10 +439,17 @@
   </header>
 
   <main class="wrap">
-    <header class="intro">
-      <h1>Installation</h1>
-      <p>{{NAME}} s’ajoute comme un serveur Jellyfin dans Infuse, Streamyfin, Rafale ou Vesper.</p>
-    </header>
+    <section class="hero" aria-labelledby="page-title">
+      <img src="/jellyfin/salon.webp" alt="" width="1400" height="933" fetchpriority="high">
+      <div class="hero-copy">
+        <h1 id="page-title">Twitch en direct.<span>Dans Jellyfin.</span></h1>
+        <p>Retrouve tes chaînes suivies et les lives du moment directement dans ton application préférée.</p>
+        <div class="hero-actions">
+          <a class="cta" href="#serveur">Me connecter <span class="arrow" aria-hidden="true">↓</span></a>
+          <button type="button" class="button demo-button" id="show-demo" aria-controls="monitor">Voir un aperçu TV</button>
+        </div>
+      </div>
+    </section>
 
     <div id="serveur">
       <section class="card" aria-labelledby="profile-step">
@@ -500,7 +505,6 @@
             </div>
           </div>
           <div class="actions">
-          <button type="button" class="button demo-button" id="show-demo" aria-controls="monitor">Voir un aperçu TV</button>
             <button type="button" id="test" class="button primary" aria-controls="monitor" disabled>Vérifier et voir le guide TV</button>
             <button type="button" id="preview-m3u" class="button" aria-controls="monitor" disabled>Aperçu M3U</button>
             <p class="private">Ces liens contiennent ton identifiant de profil. Garde-les privés.</p>
