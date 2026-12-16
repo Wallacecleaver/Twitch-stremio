@@ -517,6 +517,18 @@ const annHash=a=>{let h=0;for(const c of (a.type+'|'+a.title+'|'+a.text))h=(h*31
 })();
 /* ===== Patch notes : ajoute une entrée EN HAUT de la liste à chaque mise à jour ===== */
 const PATCHNOTES=[
+ {id:'2026-12-16',date:'10 – 16 décembre 2026',title:'Nouvel anti-pub, Jellyfin et Esport',groups:[
+  ['Anti-pub',[
+   '**Un seul mode « Swap »** : Swap+ et Swap sont fusionnés. Rien à reconfigurer.',
+   '**Plus de lecteurs de secours** essayés pendant une pub (PS4, PS5, iOS, Android, web), puis les relais en dernier.',
+   '**Détection élargie** des pubs et des écrans de coupure.',
+   'Retour au direct plus prudent, après trois vérifications sans pub.',
+   'Selon la chaîne et le moment, **une pub peut encore passer**.']],
+  ['Nouveautés',[
+   '**Serveur Jellyfin** : lives, TV en direct et rediffusions avec reprise de lecture.',
+   '**Page Esport** : choisis tes tournois, équipes et casteurs, et installe ton manifest personnel.']],
+  ['Changement',[
+   'Le rembobinage des lives a été retiré de Stremio.']]]},
  {id:'2026-12-09',date:'22 novembre – 9 décembre 2026',title:'Anti-pub revu et 1440p',groups:[
   ['Anti-pub',[
    '**Deux réglages séparés** : un mode pour les lives jusqu\'à 1080p, un autre pour les lives 1440p / 4K.',
