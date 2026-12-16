@@ -64,6 +64,7 @@ const liveAdState = require('./lib/live-ads');
 const liveContinuity = require('./lib/live-continuity')();
 const createDvr = require('./lib/live-dvr');
 const createLiveAdReturn = require('./lib/live-ad-return');
+const { createSwap, PROFILES } = require('./lib/swap');
 const cfgLib = require('./lib/settings');
 const esport = require('./Esport');
 const esportWeb = require('./Esport/web');
@@ -116,7 +117,7 @@ const TOKEN_QUERY = 'query PlaybackAccessToken($login: String!, $isLive: Boolean
 const PERSISTED_HASH = 'ed230aa1e33e07eebb8928504583da78a5173989fadfb1ac94be06a04f3cdbe9'; // requête enregistrée utilisée par le lecteur web
 async function accessToken(login, playerType = 'site', clientId = GQL_CLIENT_ID, o = {}) {
   const headers = { 'Client-ID': clientId, 'Content-Type': 'application/json', 'User-Agent': o.ua || UA };
-  if (o.oauth) { headers.Authorization = 'OAuth ' + o.oauth; headers['X-Device-Id'] = crypto.randomBytes(16).toString('hex'); }
+  if (o.oauth) { headers.Authorization = 'OAuth ' + o.oauth; if (!o.noDevice) headers['X-Device-Id'] = crypto.randomBytes(16).toString('hex'); }
   const body = o.persisted
     ? { operationName: 'PlaybackAccessToken', variables: { isLive: true, login, isVod: false, vodID: '', playerType, platform: o.platform || 'web' }, extensions: { persistedQuery: { version: 1, sha256Hash: PERSISTED_HASH } } }
     : { operationName: 'PlaybackAccessToken', variables: { isLive: true, login, isVod: false, vodID: '', playerType }, query: TOKEN_QUERY };
@@ -307,6 +308,13 @@ const proxyList = () => allProxies().filter(x => !FEAT.offRelays.includes(x.name
 const ban403 = new Map();
 const BAN403_MS = 10 * 60 * 1000;
 const isBanned = (login, name) => (ban403.get(login + '|' + name) || 0) > Date.now();
+// Comme XtraPlus : délai dépassé, 429 ou 502/503/504 -> relais écarté 45 s ; autre erreur HTTP -> 10 min ; 403 -> 10 min pour cette chaîne seulement ; 404 (hors ligne) ne compte pas.
+const relayDown = new Map();
+const coolRelay = (name, status) => {
+  if (status === 403 || status === 404) return;
+  const ms = !status || [429, 502, 503, 504].includes(status) ? 45000 : BAN403_MS;
+  relayDown.set(name, Math.max(relayDown.get(name) || 0, Date.now() + ms));
+};
 const isMaster = t => typeof t === 'string' && t.startsWith('#EXTM3U') && /#EXT-X-STREAM-INF/.test(t);
 async function askProxy(px, login, signal, hevc, cfg) {
   const t0 = Date.now();
@@ -322,11 +330,11 @@ async function askProxy(px, login, signal, hevc, cfg) {
     const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: ctl.signal, redirect: 'follow' });
     const text = await r.text();
     if (r.status === 403) { if (ban403.size > 500) ban403.clear(); ban403.set(login + '|' + px.name, Date.now() + BAN403_MS); throw Object.assign(new Error('HTTP 403 (chaîne protégée)'), { is403: true }); }
-    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
     if (!isMaster(text)) throw new Error('réponse inattendue');
     store.incr('r|' + px.name + '|ok'); store.incr('r|' + px.name + '|ms', Date.now() - t0);
     return { name: px.name, url: r.url || url.href, text, ms: Date.now() - t0 };
-  } catch (e) { if (!(signal && signal.aborted) && !e.is403) store.incr('r|' + px.name + '|fail'); throw Object.assign(new Error(e.name === 'AbortError' ? 'délai dépassé' : e.message), { ms: Date.now() - t0, proxy: px.name }); }
+  } catch (e) { if (!(signal && signal.aborted) && !e.is403) { store.incr('r|' + px.name + '|fail'); if (e.status !== 404) coolRelay(px.name, e.status || 0); } throw Object.assign(new Error(e.name === 'AbortError' ? 'délai dépassé' : e.message), { ms: Date.now() - t0, proxy: px.name }); }
   finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
 }
 async function relayReport(login) {
@@ -371,10 +379,7 @@ async function methodsReport(login) {
   const rows = await Promise.all([
     row('Flux officiel sans compte', () => liveOnce(login, 'site', null)),
     auth ? row('Secours compte Twitch', () => accountBackup(login, auth)) : { nom: 'Secours compte Twitch', ok: false, detail: 'aucun compte lié dans Paramètres › Compte Twitch' },
-    ...SHADOW_HD.map(c => row('Secours ' + c.label, async () => {
-      const tk = await accessToken(login, c.type, c.cid || GQL_CLIENT_ID, { persisted: true, platform: c.platform, ua: c.ua });
-      return liveOnce(login, c.type, { _exact: 1, allow_source: 'true', allow_audio_only: 'true', fast_bread: 'true', include_unavailable: 'true', multigroup_video: 'false', platform: c.platform, playlist_include_framerate: 'true', supported_codecs: codecs }, tk, true);
-    })),
+    ...PROFILES.map(c => row('Secours ' + c.label, () => swapProbe({ ...c, auth: false }, new AbortController().signal, login, async r => r, true, undefined, null))),
     replay(),
   ]);
   return { chaine: login, detail: rows };
@@ -395,67 +400,43 @@ async function cleanMaster(r, cfg, allowUpcoming = false) { // valide la liste d
   requireCleanMedia(media, allowUpcoming);
   return r;
 }
-const SHADOW_HD = [ // sources « ombre » 1080p (H.264) de Twitch Guard 1.15.2 : web et Android (identifiant d'application Android, comme XtraPlus)
-  { label: 'frontpage', type: 'frontpage', platform: 'web' },
-  { label: 'popout', type: 'popout', platform: 'web' },
-  { label: 'android/frontpage', type: 'frontpage', platform: 'android', cid: ANDROID_ID, ua: ANDROID_UA },
-  { label: 'android/popout', type: 'popout', platform: 'android', cid: ANDROID_ID, ua: ANDROID_UA },
-  { label: 'embed', type: 'embed', platform: 'web' },
-];
-const backupGood = new Map(); // chaîne → { type, exp } : type de lecteur de secours qui a donné un flux sans pub
-async function backupSource(login, select, signal, hevc, cfg) {
-  const t0 = Date.now();
-  const supported_codecs = hevc ? 'av1,h265,h264' : 'avc1';
-  const inspect = async (label, type, r) => {
-    signal.throwIfAborted();
-    if (r.offline || !isMaster(r.text)) throw new Error('flux indisponible');
-    const source = { name: 'Secours ' + label, url: r.url, text: r.text, ms: Date.now() - t0 };
-    return { label, type, value: await select(source) };
-  };
-  // Sources 1080p60 sondées EN PARALLÈLE sur usher v2 (Twitch Guard 1.15.2 / 1.15.3 : ~0,5 s au lieu d'enchaîner les essais) ; la première sans pub gagne.
-  const hdTry = async c => {
-    const tk = await accessToken(login, c.type, c.cid || GQL_CLIENT_ID, { persisted: true, platform: c.platform, ua: c.ua });
-    signal.throwIfAborted();
-    const r = await liveOnce(login, c.type, { _exact: 1, allow_source: 'true', allow_audio_only: 'true', include_unavailable: 'true', multigroup_video: 'false', platform: c.platform, playlist_include_framerate: 'true', supported_codecs }, tk, true, cfgLib.fastLatency(cfg, true));
-    return inspect(c.label, c.type, r);
-  };
-  let winner;
-  try {
-    winner = await Promise.any(SHADOW_HD.map(hdTry));
-  } catch { // aucune source HD propre : on essaie les formats habituels dans le temps restant
-    const cached = backupGood.get(login), good = cached && cached.exp > Date.now() ? cached.type : null;
-    const types = ['autoplay', 'embed', 'popout', 'frontpage', 'thunderdome', 'picture-by-picture'].sort((a, b) => (b === good) - (a === good));
-    for (const type of types) {
-      if (signal.aborted) return null;
-      try {
-        const tk = await accessToken(login, type, GQL_CLIENT_ID, type === 'autoplay' ? { persisted: true, platform: 'android' } : ['frontpage', 'thunderdome', 'picture-by-picture'].includes(type) ? { persisted: true, platform: 'web' } : {});
-        signal.throwIfAborted();
-        const r = await liveOnce(login, type, { player_type: type, supported_codecs }, tk, false, cfgLib.fastLatency(cfg, FEAT.fast));
-        winner = await inspect(type, type, r);
-        break;
-      } catch { /* type suivant */ }
-    }
-  }
-  if (!winner || signal.aborted) return null;
-  store.incr('backup|' + winner.label);
-  backupGood.set(login, { type: winner.type, exp: Date.now() + 30 * 60000 });
-  if (backupGood.size > 200) backupGood.clear();
-  return winner.value;
+const swap = createSwap();
+const SWAP_WAIT_PREROLL = 3000, SWAP_WAIT_MIDROLL = 2200;
+// Le jeton du compte n'est valable qu'avec l'application qui l'a créé : jeton web -> lecteurs web/console, jeton « ac: » / « tv: » -> lecteurs Android.
+function swapAuth(oauth, profile) {
+  if (!oauth) return null;
+  const linked = /^(ac|tv):/.exec(oauth)?.[1];
+  if (!linked) return profile.platform !== 'android' ? { ...tokOf(oauth), app: 'web' } : null;
+  return profile.platform === 'android' ? { ...tokOf(oauth), app: linked } : null;
 }
-const SWAP_WAIT_MS = 2500;
-async function preferredBackup(login, select, hevc = false, cfg) {
-  if (process.env.BACKUP_ADFREE === '0') return null;
-  const ctl = new AbortController();
-  let timer;
-  try {
-    return await Promise.race([
-      backupSource(login, select, ctl.signal, hevc, cfg),
-      new Promise(resolve => { timer = setTimeout(() => resolve(null), SWAP_WAIT_MS); }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-    ctl.abort();
+async function swapProbe(c, signal, login, select, hevc, cfg, oauth) {
+  if (c.proxy) {
+    const source = await askProxy(c.proxy, login, signal, hevc, cfg);
+    try { return await select(source); }
+    catch (e) { if (e.ads) store.incr('r|' + source.name + '|ads'); throw e; }
   }
+  const auth = c.auth ? swapAuth(oauth, c) : null;
+  const app = auth ? auth.app : c.app;
+  const cid = app === 'tv' ? TV_ID : app === 'ac' || app === 'android' ? ANDROID_ID : GQL_CLIENT_ID;
+  const ua = app === 'tv' ? TV_UA : cid === ANDROID_ID ? ANDROID_UA : UA;
+  const tk = await accessToken(login, c.type, cid, { persisted: true, platform: c.platform, ua, oauth: auth?.raw, noDevice: true });
+  signal.throwIfAborted();
+  const fast = cfgLib.fastLatency(cfg, FEAT.fast);
+  const r = await liveOnce(login, c.type, { _exact: 1, allow_source: 'true', allow_audio_only: 'true', include_unavailable: 'true', multigroup_video: 'false', platform: c.platform, playlist_include_framerate: 'true', supported_codecs: hevc ? 'av1,h265,h264' : 'avc1', fast_bread: String(fast) }, tk, true, fast);
+  signal.throwIfAborted();
+  if (r.offline || !isMaster(r.text)) throw new Error('flux indisponible');
+  return select({ name: c.auth ? 'Secours compte Twitch' : 'Secours ' + c.label, url: r.url, text: r.text });
+}
+// quality distingue les recherches qui n'attendent pas la même qualité (elles ne partagent pas leur résultat)
+async function preferredBackup(login, select, hevc = false, cfg, oauth = null, quality = '', wait = SWAP_WAIT_PREROLL) {
+  if (process.env.BACKUP_ADFREE === '0') return null;
+  const proxies = FEAT.relays === false ? [] : proxyList().filter(px => !isBanned(login, px.name) && !((relayDown.get(px.name) || 0) > Date.now()));
+  const account = oauth ? crypto.createHash('sha256').update(oauth).digest('hex').slice(0, 16) : '';
+  const key = [login, !!hevc, cfg?.cap, cfg?.fps60, cfg?.latency, FEAT.fast, account, quality].join('|');
+  const found = await swap.find(key, wait, proxies, profile => !!swapAuth(oauth, profile), (c, signal) => swapProbe(c, signal, login, select, hevc, cfg, oauth));
+  if (!found) return null;
+  store.incr(found.candidate.proxy ? 'r|' + found.candidate.proxy.name + '|win' : 'backup|' + found.candidate.label);
+  return found.value;
 }
 async function firstProxy(login, hevc, select, cfg) {
   const all = new AbortController();
@@ -481,14 +462,14 @@ async function bestProxy(login, hevc, cfg) {
   entry.exp = Date.now() + (winner ? 15000 : 5000);
   return winner;
 }
-async function liveAlternative(login, cfg, primary) {
+async function liveAlternative(login, cfg, primary, oauth = null) {
   if (FEAT.relays === false || primary?.offline) return null;
   const select = source => cleanMaster(source, cfg);
   if (primary) {
-    if (cfg.liveAdMode === 'swap' && variantsOf(cfgLib.filterMaster(primary.text, cfg, true)).some(v => !v.audio)) return null;
+    if (cfg.liveAdMode === 'swap' && cfg.tier === 'high' && variantsOf(cfgLib.filterMaster(primary.text, cfg, true)).some(v => !v.audio)) return null;
     if (await cleanMaster(primary, cfg, process.env.MIDAD_PRE !== '0').catch(() => null)) return null;
   }
-  return await preferredBackup(login, select, cfg.hevc, cfg) || bestProxy(login, cfg.hevc, cfg);
+  return preferredBackup(login, select, cfg.hevc, cfg, oauth);
 }
 async function selectLiveSource(login, cfg, auth, checked, fast) {
   if (cfg.liveAdMode === 'proxy') {
@@ -501,7 +482,7 @@ async function selectLiveSource(login, cfg, auth, checked, fast) {
       primary = cfg.adMode === 'direct' && !cfg.hevc ? await liveOnce(login, 'site', null, null, false, cfgLib.fastLatency(cfg, FEAT.fast)) : await liveStream(login, cfg.hevc, cfg.hevc ? auth : null, cfg, fast);
     } catch (e) { error = e; }
   }
-  const alternate = cfg.relay && cfg.liveAdMode !== 'proxy' ? await liveAlternative(login, cfg, primary) : null;
+  const alternate = cfg.relay && cfg.liveAdMode !== 'proxy' ? await liveAlternative(login, cfg, primary, auth) : null;
   if (!primary && !alternate) throw error;
   return { primary, alternate };
 }
@@ -1288,16 +1269,10 @@ async function findAdFree(live) {
   const login = live.login;
   const select = source => cleanMediaFrom(source, live);
   const high = live.mode === 'swap' && ['hevc', 'av1'].includes(live.codec);
-  let selected;
-  if (live.mode !== 'proxy') {
-    const shadow = preferredBackup(login, select, high, live.cfg);
-    selected = high && live.auth && process.env.BACKUP_ADFREE !== '0' ? await shortPlaybackProbe(Promise.any([
-      accountBackup(login, live.auth, live.cfg).then(select),
-      shadow.then(value => { if (!value) throw new Error('qualité compatible absente'); return value; }),
-    ]), SWAP_WAIT_MS) : await shadow;
-  }
-  selected ||= high ? await shortPlaybackProbe(firstProxy(login, true, select, live.cfg), 1400) : await firstProxy(login, false, select, live.cfg);
-  if (!selected && !high) selected = await liveOnce(login, 'site', null, null, false, cfgLib.fastLatency(live.cfg, FEAT.fast)).then(select);
+  let selected = live.mode === 'proxy'
+    ? await firstProxy(login, false, select, live.cfg)
+    : await preferredBackup(login, select, high, live.cfg, live.auth, [live.h, live.bw, live.codec, live.exact, live.fmp4].join(','), SWAP_WAIT_MIDROLL);
+  if (!selected && !high && live.mode === 'proxy') selected = await liveOnce(login, 'site', null, null, false, cfgLib.fastLatency(live.cfg, FEAT.fast)).then(select);
   if (!selected) throw new Error('qualité compatible absente');
   if (selected.source?.name === 'Secours compte Twitch') store.incr('backup|compte');
   store.incr('midad_swap');
@@ -1324,7 +1299,7 @@ async function adFreeMedia(live) { // même chaîne et qualité (20 s en cache, 
   swapCache.set(key, entry);
   try { return await read(p); } catch (e) {
     entry.error = e;
-    entry.exp = Date.now() + 6000;
+    entry.exp = Date.now() + 1500;
     throw e;
   }
 }
@@ -2617,7 +2592,7 @@ async function handler(req, res) {
       if (lm) {
         const h = Number(lm[2]), tier = lm[5] || (h > 1080 ? 'high' : 'hd');
         cfg = cfgLib.forTier(cfg, tier);
-        const linked = cfg.liveAdMode === 'swap' && ['hevc', 'av1'].includes(lm[4]) ? auth : null;
+        const linked = cfg.liveAdMode === 'swap' ? auth : null;
         live = { login: lm[1], h, bw: Number(lm[3]), codec: lm[4], mode: cfg.liveAdMode, auth: linked, cfg };
         u = u.slice(0, lm.index);
       }

@@ -193,7 +193,7 @@ const LAST=STEPS.length-1, ESPORT=STEPS.indexOf(esportConfig.label);
 const EYE='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
 const st={pseudo:'',device:'',cap:0,fps60:true,modes:{...SITE.defaultModes},hevc:false,tok:'',acct:'',fixed:3,audio:false,pc:false,seg:'auto',akey:'',fmt:'classique'};
 let akOk=false,akT=0;
-const MODEBADGE={shadow:'1080p max',swap:'1440p / 4K',vod:'1440p max · ≈ 30 s',proxy:'1080p max',direct:'Qualité native'};
+const MODEBADGE={swap:'1440p / 4K',vod:'1440p max · ≈ 30 s',proxy:'1080p max',direct:'Qualité native'};
 function readCfg(c,pseudo){
  const former=typeof c.adMode==='string'&&Object.hasOwn(SITE.adModes,c.adMode)?c.adMode:c.vod?'vod':c.relay===false?'direct':'';
  const oldVodDirect=!c.modes&&former==='vod'&&c.relay===false;
